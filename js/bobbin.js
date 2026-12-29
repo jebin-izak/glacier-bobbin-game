@@ -1,7 +1,7 @@
-// Main Glacier Bobbin System — Phase 5: Wind & Control Tensioned Threads for Puzzle Patterns
+// Main Glacier Bobbin System — Phase 19: Precision Tension & Tight Spool Mastery
 window.GlacierBobbinSystem = (function () {
-  const SWEET_MIN = 0.6;
-  const SWEET_MAX = 0.92;
+  const SWEET_MIN = 0.68;
+  const SWEET_MAX = 0.86;
 
   function initPatternState(level) {
     if (!level.pattern) return null;
