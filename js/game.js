@@ -26,6 +26,7 @@
   const tutStep4 = document.getElementById("tut-step-4");
 
   const overlayTitle = document.getElementById("overlay-title");
+  const overlayHelp = document.getElementById("overlay-help");
   const overlayLevels = document.getElementById("overlay-levels");
   const overlayComplete = document.getElementById("overlay-complete");
   const overlayAllComplete = document.getElementById("overlay-all-complete");
@@ -33,7 +34,10 @@
 
   const btnPlay = document.getElementById("btn-play");
   const btnLevels = document.getElementById("btn-levels");
+  const btnTitleHelp = document.getElementById("btn-title-help");
+  const btnCloseHelp = document.getElementById("btn-close-help");
   const btnBackTitle = document.getElementById("btn-back-title");
+  const btnHelp = document.getElementById("btn-help");
   const btnMute = document.getElementById("btn-mute");
   const btnRestart = document.getElementById("btn-restart");
   const btnMenu = document.getElementById("btn-menu");
@@ -57,7 +61,8 @@
   const audio = window.GlacierAudio;
 
   // Game state
-  let mode = "title"; // title | levels | playing | complete | all_complete
+  let mode = "title"; // title | help | levels | playing | complete | all_complete
+  let modeBeforeHelp = "title";
   let currentLevelIdx = 0;
   let state = null;
   let bestCrystals = levels.map(() => 0);
@@ -278,6 +283,7 @@
 
   function syncOverlays() {
     overlayTitle.classList.toggle("hidden", mode !== "title");
+    if (overlayHelp) overlayHelp.classList.toggle("hidden", mode !== "help");
     overlayLevels.classList.toggle("hidden", mode !== "levels");
     overlayComplete.classList.toggle("hidden", mode !== "complete");
     overlayAllComplete.classList.toggle("hidden", mode !== "all_complete");
@@ -796,8 +802,23 @@
       return;
     }
 
+    if (code === "KeyH" && !e.repeat) {
+      if (mode === "help") {
+        mode = modeBeforeHelp;
+        syncOverlays();
+      } else if (mode === "playing" || mode === "title" || mode === "levels") {
+        modeBeforeHelp = mode;
+        mode = "help";
+        syncOverlays();
+      }
+      return;
+    }
+
     if (code === "Escape") {
-      if (mode === "playing") {
+      if (mode === "help") {
+        mode = modeBeforeHelp;
+        syncOverlays();
+      } else if (mode === "playing") {
         populateLevelGrid();
         mode = "levels";
         syncOverlays();
@@ -1056,6 +1077,20 @@
     mode = "levels";
     syncOverlays();
   });
+  function openHelp() {
+    audio.unlock();
+    modeBeforeHelp = mode === "help" ? modeBeforeHelp : mode;
+    mode = "help";
+    syncOverlays();
+  }
+  if (btnTitleHelp) btnTitleHelp.addEventListener("click", openHelp);
+  if (btnHelp) btnHelp.addEventListener("click", openHelp);
+  if (btnCloseHelp) {
+    btnCloseHelp.addEventListener("click", () => {
+      mode = modeBeforeHelp || "title";
+      syncOverlays();
+    });
+  }
   btnBackTitle.addEventListener("click", () => {
     mode = "title";
     syncOverlays();
