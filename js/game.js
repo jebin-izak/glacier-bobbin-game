@@ -715,7 +715,7 @@
       checkCombinedSuccess("bridge");
     },
     onRepel(sp, ba, bb) {
-      audio.playReset();
+      audio.playIceBreak();
       spawnParticles((ba.x + bb.x) / 2, (ba.y + bb.y) / 2, 18, "#f43f5e", 60, 190, 2, 4.5);
     },
     onTune(t) {
@@ -842,6 +842,7 @@
       updateHud();
     },
     onHazard() {
+      audio.playIceBreak();
       resetLevel(true);
     },
     onGoal() {

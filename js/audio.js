@@ -4,6 +4,32 @@ window.GlacierAudio = (function () {
   let ctx = null;
   let muted = false;
   let lastWindTick = 0;
+  let bgmTimer = null;
+  let bgmStep = 0;
+  const BGM_NOTES = [261.63, 329.63, 392.0, 523.25, 392.0, 329.63, 293.66, 392.0];
+
+  function startBgm() {
+    if (bgmTimer || muted) return;
+    bgmTimer = setInterval(() => {
+      if (muted || !ctx || ctx.state !== "running") return;
+      const now = ctx.currentTime;
+      const freq = BGM_NOTES[bgmStep % BGM_NOTES.length];
+      bgmStep += 1;
+
+      // Soft ambient alpine pad note
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.028, now + 0.35);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.45);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 1.5);
+    }, 950);
+  }
 
   function ensureContext() {
     if (muted) return null;
@@ -15,6 +41,7 @@ window.GlacierAudio = (function () {
     if (ctx.state === "suspended") {
       ctx.resume().catch(() => {});
     }
+    startBgm();
     return ctx;
   }
 
@@ -240,6 +267,47 @@ window.GlacierAudio = (function () {
     });
   }
 
+  // Crystalline ice breaking / cracking sound
+  function playIceBreak() {
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime;
+
+    // Short filtered noise burst for brittle ice crack
+    const bufSize = Math.floor(c.sampleRate * 0.14);
+    const buf = c.createBuffer(1, bufSize, c.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.3));
+    }
+    const noise = c.createBufferSource();
+    noise.buffer = buf;
+    const filter = c.createBiquadFilter();
+    filter.type = "highpass";
+    filter.frequency.setValueAtTime(1400, now);
+    const gain = c.createGain();
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(c.destination);
+    noise.start(now);
+
+    // High crystalline ping
+    const osc = c.createOscillator();
+    const og = c.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(1680, now);
+    osc.frequency.exponentialRampToValueAtTime(520, now + 0.11);
+    og.gain.setValueAtTime(0.08, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.connect(og);
+    og.connect(c.destination);
+    osc.start(now);
+    osc.stop(now + 0.13);
+  }
+
   return {
     unlock: ensureContext,
     setMuted,
@@ -252,6 +320,7 @@ window.GlacierAudio = (function () {
     playCrystal,
     playBeacon,
     playReset,
+    playIceBreak,
     playThreadPluck,
     playPatternComplete,
   };
