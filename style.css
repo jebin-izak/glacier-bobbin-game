@@ -357,6 +357,38 @@ body {
   white-space: nowrap;
 }
 
+/* Celebratory Success Banner */
+.success-banner {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 22px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(16, 40, 68, 0.92), rgba(11, 25, 44, 0.94));
+  border: 1.5px solid rgba(251, 191, 36, 0.8);
+  box-shadow: 0 10px 30px rgba(251, 191, 36, 0.25), 0 6px 20px rgba(2, 12, 27, 0.55);
+  color: #fde68a;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  z-index: 15;
+  white-space: nowrap;
+  animation: bannerPop 0.28s ease-out;
+}
+
+@keyframes bannerPop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -10px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
 /* Overlays */
 .overlay {
   position: fixed;

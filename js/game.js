@@ -19,6 +19,8 @@
   const hudWind = document.getElementById("hud-wind");
   const hintBar = document.getElementById("hint-bar");
   const hintText = document.getElementById("hint-text");
+  const successBanner = document.getElementById("success-banner");
+  const successBannerText = document.getElementById("success-banner-text");
   const tutorialCard = document.getElementById("tutorial-card");
   const tutStep1 = document.getElementById("tut-step-1");
   const tutStep2 = document.getElementById("tut-step-2");
@@ -127,6 +129,7 @@
         remaining: level.spoolBudget || 1200,
       },
       spoolWarningTimer: 0,
+      successBannerTimer: 0,
       pattern: bobbinSys.initPatternState(level),
       bridges: bridgeSys.initBridgeState(level),
       wind: windSys.initWindState(level),
@@ -303,6 +306,9 @@
     if (tutorialCard) {
       const showTut = mode === "playing" && state && state.level && state.level.isTutorial;
       tutorialCard.classList.toggle("hidden", !showTut);
+    }
+    if (successBanner && mode !== "playing") {
+      successBanner.classList.add("hidden");
     }
   }
 
@@ -594,6 +600,30 @@
     updateHud();
   }
 
+  function showSuccessMessage(msg) {
+    if (!state || !successBanner || !successBannerText) return;
+    successBannerText.textContent = msg;
+    successBanner.classList.remove("hidden");
+    state.successBannerTimer = 3.4;
+  }
+
+  function checkCombinedSuccess(kind) {
+    if (!state) return;
+    const patDone = !state.pattern || bobbinSys.evaluatePattern(state.pattern).complete;
+    const brStatus = state.bridges
+      ? bridgeSys.getCrevasseBridgeStatus(state.bridges, state.level.crevasses)
+      : { bridged: 0, total: 0 };
+    const brDone = brStatus.total === 0 || brStatus.bridged >= brStatus.total;
+
+    if (patDone && brDone) {
+      showSuccessMessage("✦ SEAM & BRIDGE COMPLETE — HEAD TO THE HEARTH BEACON!");
+    } else if (kind === "pattern") {
+      showSuccessMessage("✦ SEAM PATTERN COMPLETE — ICE GATE UNSEALED!");
+    } else {
+      showSuccessMessage("✦ STABLE BRIDGE FORMED — SAFE TO CROSS!");
+    }
+  }
+
   const patternCallbacks = {
     canSpend: canSpendSpool,
     onSpend: spendSpool,
@@ -616,6 +646,7 @@
     onComplete(pat) {
       audio.playPatternComplete();
       pat.nodes.forEach((n) => spawnParticles(n.x, n.y, 12, "#fde68a", 50, 180, 2, 4.5));
+      checkCombinedSuccess("pattern");
     },
   };
 
@@ -650,6 +681,7 @@
           4
         );
       }
+      checkCombinedSuccess("bridge");
     },
     onRepel(sp, ba, bb) {
       audio.playReset();
@@ -1156,6 +1188,12 @@
       bridgeSys.update(state.bridges, rawDt, bridgeCallbacks);
       if (state.spoolWarningTimer > 0) {
         state.spoolWarningTimer = Math.max(0, state.spoolWarningTimer - rawDt);
+      }
+      if (state.successBannerTimer > 0) {
+        state.successBannerTimer = Math.max(0, state.successBannerTimer - rawDt);
+        if (state.successBannerTimer === 0 && successBanner) {
+          successBanner.classList.add("hidden");
+        }
       }
       updateParticles(rawDt);
       updateCamera(Math.min(1, rawDt * 6));
