@@ -31,6 +31,7 @@
   const overlayHelp = document.getElementById("overlay-help");
   const overlayLevels = document.getElementById("overlay-levels");
   const overlayComplete = document.getElementById("overlay-complete");
+  const overlayLose = document.getElementById("overlay-lose");
   const overlayAllComplete = document.getElementById("overlay-all-complete");
   const levelGrid = document.getElementById("level-grid");
 
@@ -45,6 +46,8 @@
   const btnMenu = document.getElementById("btn-menu");
   const btnReplayLevel = document.getElementById("btn-replay-level");
   const btnNextLevel = document.getElementById("btn-next-level");
+  const btnLoseRetry = document.getElementById("btn-lose-retry");
+  const btnLoseStages = document.getElementById("btn-lose-stages");
   const btnAllStages = document.getElementById("btn-all-stages");
   const btnRestartAll = document.getElementById("btn-restart-all");
 
@@ -301,6 +304,7 @@
     if (overlayHelp) overlayHelp.classList.toggle("hidden", mode !== "help");
     overlayLevels.classList.toggle("hidden", mode !== "levels");
     overlayComplete.classList.toggle("hidden", mode !== "complete");
+    if (overlayLose) overlayLose.classList.toggle("hidden", mode !== "lose");
     overlayAllComplete.classList.toggle("hidden", mode !== "all_complete");
     hud.classList.toggle("hidden", mode !== "playing");
     hintBar.classList.toggle("hidden", mode !== "playing");
@@ -607,6 +611,21 @@
     if (state) state.spoolWarningTimer = 2.6;
     if (pos) spawnParticles(pos.x, pos.y, 14, "#f43f5e", 45, 160, 2, 4);
     updateHud();
+
+    // Phase 22: If puzzle is incomplete and spool cannot afford the next connection, enter Lose state
+    if (state && mode === "playing") {
+      const patDone =
+        !state.patterns ||
+        state.patterns.every((p) => bobbinSys.evaluatePattern(p).complete);
+      const brStatus = state.bridges
+        ? bridgeSys.getCrevasseBridgeStatus(state.bridges, state.level.crevasses)
+        : { bridged: 0, total: 0 };
+      const brDone = brStatus.total === 0 || brStatus.bridged >= brStatus.total;
+      if (!patDone || !brDone) {
+        mode = "lose";
+        syncOverlays();
+      }
+    }
   }
 
   function showSuccessMessage(msg) {
@@ -906,6 +925,8 @@
         startLevel(0);
       } else if (code === "Enter" && mode === "complete") {
         startLevel(currentLevelIdx + 1);
+      } else if ((code === "Enter" || code === "KeyR") && mode === "lose") {
+        startLevel(currentLevelIdx);
       }
       return;
     }
@@ -1186,6 +1207,14 @@
   });
   btnReplayLevel.addEventListener("click", () => startLevel(currentLevelIdx));
   btnNextLevel.addEventListener("click", () => startLevel(currentLevelIdx + 1));
+  if (btnLoseRetry) btnLoseRetry.addEventListener("click", () => startLevel(currentLevelIdx));
+  if (btnLoseStages) {
+    btnLoseStages.addEventListener("click", () => {
+      populateLevelGrid();
+      mode = "levels";
+      syncOverlays();
+    });
+  }
   btnAllStages.addEventListener("click", () => {
     populateLevelGrid();
     mode = "levels";

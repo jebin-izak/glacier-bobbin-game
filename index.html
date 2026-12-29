@@ -92,7 +92,7 @@
     <!-- Title / Intro Overlay -->
     <div id="overlay-title" class="overlay">
       <div class="glass-card title-card">
-        <div class="phase-pill">PHASE 21 • UNIFIED COLLISION SYSTEM</div>
+        <div class="phase-pill">PHASE 22 • WIN &amp; LOSE STATES</div>
         <h1 class="game-title">GLACIER <span>BOBBIN</span></h1>
         <p class="game-subtitle">
           Every pattern thread and crevasse bridge draws from your limited alpine spool!
@@ -189,6 +189,21 @@
         <div class="card-actions">
           <button id="btn-replay-level" class="btn btn-secondary">Replay</button>
           <button id="btn-next-level" class="btn btn-primary">Next Stage</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Lose / Out of Spool Overlay (Phase 22) -->
+    <div id="overlay-lose" class="overlay hidden">
+      <div class="glass-card complete-card">
+        <div class="phase-pill" style="color:#fda4af;background:rgba(244,63,94,0.18);border-color:rgba(244,63,94,0.45);">SPOOL EXHAUSTED</div>
+        <h2 id="lose-title" class="overlay-heading">Out of Thread!</h2>
+        <p id="lose-reason" class="game-subtitle">
+          You ran out of available spool thread before completing the required seam pattern and bridges.
+        </p>
+        <div class="card-actions">
+          <button id="btn-lose-stages" class="btn btn-secondary">Stage Select</button>
+          <button id="btn-lose-retry" class="btn btn-primary">Retry Stage (R)</button>
         </div>
       </div>
     </div>
