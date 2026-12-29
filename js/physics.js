@@ -264,6 +264,54 @@ window.GlacierPhysics = (function () {
       }
     }
 
+    // 10b. Operate Glacier Bobbin cord when tethered to a pushable Ice Crate!
+    if (b.crateTether) {
+      const c = state.crates[b.crateTether.crateIndex];
+      if (!c) {
+        b.crateTether = null;
+      } else {
+        const reelDir = (input.up ? -1 : 0) + (input.down ? 1 : 0);
+        if (reelDir !== 0) {
+          const prevLen = b.crateTether.length;
+          b.crateTether.length = clamp(
+            b.crateTether.length + reelDir * (WINCH_SPEED * 0.85) * dt,
+            48,
+            Math.min(340, state.maxCordLength)
+          );
+          const delta = b.crateTether.length - prevLen;
+          if (Math.abs(delta) > 0.05) {
+            b.angle += (delta / b.radius) * -1.4;
+            if (callbacks && callbacks.onWinch) callbacks.onWinch(delta < 0);
+          }
+        }
+
+        const dx = c.x - b.x;
+        const dy = c.y - b.y;
+        const d = Math.hypot(dx, dy) || 1;
+        b.cordRemaining = clamp(1 - b.crateTether.length / state.maxCordLength, 0, 1);
+
+        if (d > b.crateTether.length) {
+          const nx = dx / d;
+          const ny = dy / d;
+          const stretch = d - b.crateTether.length;
+          // Pull crate toward explorer smoothly like a sled on snow/ice
+          c.vx -= nx * Math.min(stretch * 14 + 60, 260) * dt * 16;
+          if (c.surface === "ice") {
+            c.vx = clamp(c.vx, -260, 260);
+          } else {
+            c.vx = clamp(c.vx, -185, 185);
+          }
+          if (stretch > 28) {
+            // Pull cord slightly if explorer drags it taut
+            c.x -= nx * (stretch - 28) * 0.5;
+          }
+          b.tension = clamp(stretch / 45 + 0.3, 0.25, 1.0);
+        } else {
+          b.tension = 0.15;
+        }
+      }
+    }
+
     // 11. Update Pressure Plates & linked Ice Gates
     for (let i = 0; i < state.plates.length; i++) {
       const pl = state.plates[i];
@@ -332,7 +380,7 @@ window.GlacierPhysics = (function () {
         b.y = anchor.y + ny * b.tether.length;
       }
       b.cordRemaining = clamp(1 - b.tether.length / state.maxCordLength, 0, 1);
-    } else {
+    } else if (!b.crateTether) {
       b.cordRemaining += (1 - b.cordRemaining) * Math.min(1, dt * 8);
     }
 
@@ -667,10 +715,83 @@ window.GlacierPhysics = (function () {
     return bestIdx;
   }
 
+  function getSelectableObjects(state) {
+    const b = state.bobbin;
+    const list = [];
+
+    for (let i = 0; i < state.level.anchors.length; i++) {
+      const a = state.level.anchors[i];
+      const d = dist(b.x, b.y, a.x, a.y);
+      list.push({
+        type: "anchor",
+        index: i,
+        x: a.x,
+        y: a.y,
+        label: `Iron Piton ${i + 1}`,
+        actionHint: b.tether && b.tether.anchorIndex === i ? "E / Click: Release" : "E / Click: Latch",
+        inRange: d <= a.range,
+        radius: 26,
+      });
+    }
+
+    for (let i = 0; i < state.levers.length; i++) {
+      const lv = state.levers[i];
+      const d = dist(b.x, b.y, lv.x, lv.y - 16);
+      list.push({
+        type: "lever",
+        index: i,
+        x: lv.x,
+        y: lv.y - 16,
+        label: "Brass Lever",
+        actionHint: lv.on ? "E / Click: Close Gate" : "E / Click: Open Gate",
+        inRange: d <= 95,
+        radius: 26,
+      });
+    }
+
+    for (let i = 0; i < state.crates.length; i++) {
+      const c = state.crates[i];
+      const d = dist(b.x, b.y, c.x, c.y);
+      list.push({
+        type: "crate",
+        index: i,
+        x: c.x,
+        y: c.y,
+        label: "Ice Crate",
+        actionHint:
+          b.crateTether && b.crateTether.crateIndex === i
+            ? "W/S: Reel • E: Release"
+            : "E / Click: Tether Bobbin",
+        inRange: d <= 340,
+        radius: 28,
+      });
+    }
+
+    return list;
+  }
+
+  function findObjectAtPoint(state, wx, wy) {
+    const objs = getSelectableObjects(state);
+    let best = null;
+    let bestDist = Infinity;
+    for (let i = 0; i < objs.length; i++) {
+      const o = objs[i];
+      const d = dist(wx, wy, o.x, o.y);
+      const pickRadius = o.type === "anchor" ? 64 : 40;
+      if (d <= pickRadius && d < bestDist) {
+        bestDist = d;
+        best = o;
+      }
+    }
+    return best;
+  }
+
   return {
     stepBobbin,
     findBestAnchor,
     findNearbyLever,
+    getSelectableObjects,
+    findObjectAtPoint,
     dist,
     clamp,
     MIN_ROPE_LENGTH,

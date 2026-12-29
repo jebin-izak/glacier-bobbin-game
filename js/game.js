@@ -10,6 +10,7 @@
   const hudCrystals = document.getElementById("hud-crystals");
   const hudSpoolFill = document.getElementById("hud-spool-fill");
   const hudSpoolText = document.getElementById("hud-spool-text");
+  const hudSelected = document.getElementById("hud-selected");
   const hintBar = document.getElementById("hint-bar");
   const hintText = document.getElementById("hint-text");
 
@@ -57,7 +58,10 @@
     camX: 0,
     camY: 0,
     hoveredAnchor: -1,
+    selectedObject: null,
   };
+
+  let selectedObjectKey = null; // e.g. "anchor:0", "lever:0", "crate:0"
 
   const input = {
     left: false,
@@ -144,6 +148,7 @@
         grounded: false,
         groundSurface: null,
         tether: null,
+        crateTether: null,
         tension: 0,
         cordRemaining: 1,
         trail: [],
@@ -267,10 +272,23 @@
     const pct = Math.round(state.bobbin.cordRemaining * 100);
     hudSpoolFill.style.width = `${pct}%`;
     hudSpoolText.textContent = `${pct}%`;
+
+    // Refresh active selection object metadata for HUD & canvas reticle
+    const objs = physics.getSelectableObjects(state);
+    let activeObj = null;
+    if (selectedObjectKey) {
+      activeObj = objs.find((o) => `${o.type}:${o.index}` === selectedObjectKey) || null;
+    }
+    view.selectedObject = activeObj;
+    if (hudSelected) {
+      hudSelected.textContent = activeObj ? activeObj.label : "Auto";
+    }
   }
 
   function startLevel(idx) {
     currentLevelIdx = idx;
+    selectedObjectKey = null;
+    view.selectedObject = null;
     state = buildState(idx);
     mode = "playing";
     updateCamera(1);
@@ -358,11 +376,89 @@
     spawnParticles(anchor.x, anchor.y, 12, "#fde68a", 50, 170, 2, 4);
   }
 
+  function cycleSelectedObject() {
+    if (!state) return;
+    const objs = physics.getSelectableObjects(state);
+    if (!objs.length) return;
+    const idx = selectedObjectKey
+      ? objs.findIndex((o) => `${o.type}:${o.index}` === selectedObjectKey)
+      : -1;
+    const next = objs[(idx + 1) % objs.length];
+    selectedObjectKey = `${next.type}:${next.index}`;
+    view.selectedObject = next;
+    audio.playWinchTick(true);
+    updateHud();
+  }
+
+  function releaseAllTethers() {
+    if (!state) return;
+    const b = state.bobbin;
+    if (b.tether || b.crateTether) {
+      b.tether = null;
+      b.crateTether = null;
+      audio.playRelease();
+      spawnParticles(b.x, b.y, 6, "#fde68a", 30, 110, 2, 3.5);
+    }
+  }
+
+  function operateObject(obj) {
+    if (!state || !obj) return;
+    const b = state.bobbin;
+    if (obj.type === "lever") {
+      if (!obj.inRange) return;
+      const lv = state.levers[obj.index];
+      lv.on = !lv.on;
+      audio.playLatch();
+      spawnParticles(lv.x, lv.y - 24, 10, "#fbbf24", 40, 140, 2, 4);
+      return;
+    }
+    if (obj.type === "crate") {
+      if (b.crateTether && b.crateTether.crateIndex === obj.index) {
+        releaseAllTethers();
+        return;
+      }
+      if (!obj.inRange) return;
+      b.tether = null;
+      const c = state.crates[obj.index];
+      const d = physics.dist(b.x, b.y, c.x, c.y);
+      b.crateTether = {
+        crateIndex: obj.index,
+        length: Math.max(48, Math.min(d, 340)),
+      };
+      audio.playLatch();
+      spawnParticles(c.x, c.y, 10, "#38bdf8", 45, 140, 2, 4);
+      return;
+    }
+    if (obj.type === "anchor") {
+      if (b.tether && b.tether.anchorIndex === obj.index) {
+        releaseAllTethers();
+        return;
+      }
+      if (!obj.inRange) return;
+      b.crateTether = null;
+      attachToAnchor(obj.index);
+    }
+  }
+
   function interactOrLatch(usePointer) {
     if (mode !== "playing" || !state) return;
     audio.unlock();
 
-    // Check nearby brass lever first when pressing E
+    if (usePointer) {
+      const picked = physics.findObjectAtPoint(state, input.pointerWorldX, input.pointerWorldY);
+      if (picked) {
+        selectedObjectKey = `${picked.type}:${picked.index}`;
+        view.selectedObject = picked;
+        operateObject(picked);
+        updateHud();
+        return;
+      }
+    } else if (view.selectedObject && view.selectedObject.inRange) {
+      operateObject(view.selectedObject);
+      return;
+    }
+
+    // Fallback: check nearby brass lever first when pressing E
     if (!usePointer) {
       const lvIdx = physics.findNearbyLever(state);
       if (lvIdx !== -1 && !state.bobbin.tether) {
@@ -372,20 +468,11 @@
         spawnParticles(lv.x, lv.y - 24, 10, "#fbbf24", 40, 140, 2, 4);
         return;
       }
-    } else {
-      // Clicking directly on a nearby lever toggles it
-      for (let i = 0; i < state.levers.length; i++) {
-        const lv = state.levers[i];
-        if (
-          physics.dist(input.pointerWorldX, input.pointerWorldY, lv.x, lv.y - 20) < 34 &&
-          physics.dist(state.bobbin.x, state.bobbin.y, lv.x, lv.y - 20) < 95
-        ) {
-          lv.on = !lv.on;
-          audio.playLatch();
-          spawnParticles(lv.x, lv.y - 24, 10, "#fbbf24", 40, 140, 2, 4);
-          return;
-        }
-      }
+    }
+
+    if (state.bobbin.crateTether) {
+      releaseAllTethers();
+      return;
     }
 
     toggleLatch(usePointer);
@@ -457,7 +544,7 @@
 
   window.addEventListener("keydown", (e) => {
     const code = e.code;
-    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(code)) {
+    if (["Space", "Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(code)) {
       e.preventDefault();
     }
 
@@ -495,10 +582,22 @@
     if (code === "KeyS" || code === "ArrowDown") input.down = true;
 
     if (code === "Space" && !e.repeat) {
-      if (state && state.bobbin.tether) {
-        toggleLatch(false);
+      if (state && (state.bobbin.tether || state.bobbin.crateTether)) {
+        releaseAllTethers();
       } else {
         input.jumpPressed = true;
+      }
+    }
+    if ((code === "Tab" || code === "KeyQ") && !e.repeat) {
+      cycleSelectedObject();
+    }
+    if (code.startsWith("Digit") && !e.repeat && state) {
+      const n = parseInt(code.slice(5), 10) - 1;
+      const objs = physics.getSelectableObjects(state);
+      if (n >= 0 && n < objs.length) {
+        selectedObjectKey = `${objs[n].type}:${objs[n].index}`;
+        view.selectedObject = objs[n];
+        updateHud();
       }
     }
     if (code === "KeyE" && !e.repeat) {
@@ -526,13 +625,30 @@
     input.pointerWorldY = w.y;
     if (state && mode === "playing") {
       view.hoveredAnchor = physics.findBestAnchor(state, w.x, w.y, true);
+      const hoveredObj = physics.findObjectAtPoint(state, w.x, w.y);
+      if (hoveredObj) {
+        selectedObjectKey = `${hoveredObj.type}:${hoveredObj.index}`;
+        view.selectedObject = hoveredObj;
+        canvas.style.cursor = hoveredObj.inRange ? "pointer" : "crosshair";
+      } else {
+        canvas.style.cursor = "crosshair";
+      }
     } else {
       view.hoveredAnchor = -1;
     }
   });
 
+  canvas.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    if (mode === "playing") releaseAllTethers();
+  });
+
   canvas.addEventListener("pointerdown", (e) => {
     if (mode !== "playing") return;
+    if (e.button === 2) {
+      releaseAllTethers();
+      return;
+    }
     const rect = canvas.getBoundingClientRect();
     input.pointerX = e.clientX - rect.left;
     input.pointerY = e.clientY - rect.top;
@@ -545,18 +661,25 @@
   canvas.addEventListener(
     "wheel",
     (e) => {
-      if (mode !== "playing" || !state || !state.bobbin.tether) return;
-      e.preventDefault();
+      if (mode !== "playing" || !state) return;
       const b = state.bobbin;
-      const anchor = state.level.anchors[b.tether.anchorIndex];
-      const maxLen = Math.min(anchor.range, state.maxCordLength);
-      const step = e.deltaY > 0 ? 22 : -22;
-      b.tether.length = physics.clamp(
-        b.tether.length + step,
-        physics.MIN_ROPE_LENGTH,
-        maxLen
-      );
-      audio.playWinchTick(step < 0);
+      if (b.tether) {
+        e.preventDefault();
+        const anchor = state.level.anchors[b.tether.anchorIndex];
+        const maxLen = Math.min(anchor.range, state.maxCordLength);
+        const step = e.deltaY > 0 ? 22 : -22;
+        b.tether.length = physics.clamp(
+          b.tether.length + step,
+          physics.MIN_ROPE_LENGTH,
+          maxLen
+        );
+        audio.playWinchTick(step < 0);
+      } else if (b.crateTether) {
+        e.preventDefault();
+        const step = e.deltaY > 0 ? 20 : -20;
+        b.crateTether.length = physics.clamp(b.crateTether.length + step, 48, 340);
+        audio.playWinchTick(step < 0);
+      }
     },
     { passive: false }
   );

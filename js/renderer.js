@@ -797,8 +797,19 @@ window.GlacierRenderer = (function () {
 
   function drawTether(ctx, state, time) {
     const b = state.bobbin;
-    if (!b.tether) return;
-    const anchor = state.level.anchors[b.tether.anchorIndex];
+    let targetX = null;
+    let targetY = null;
+    if (b.tether) {
+      const anchor = state.level.anchors[b.tether.anchorIndex];
+      targetX = anchor.x;
+      targetY = anchor.y;
+    } else if (b.crateTether && state.crates[b.crateTether.crateIndex]) {
+      const crate = state.crates[b.crateTether.crateIndex];
+      targetX = crate.x;
+      targetY = crate.y;
+    } else {
+      return;
+    }
     const tension = b.tension || 0;
 
     ctx.save();
@@ -806,18 +817,18 @@ window.GlacierRenderer = (function () {
     ctx.lineWidth = 6;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(anchor.x, anchor.y + 2);
+    ctx.moveTo(targetX, targetY + 2);
     ctx.lineTo(b.x, b.y + 2);
     ctx.stroke();
 
-    const cordColor = tension > 0.65 ? "#fbbf24" : "#f43f5e";
+    const cordColor = tension > 0.65 ? "#fbbf24" : b.crateTether ? "#38bdf8" : "#f43f5e";
     ctx.strokeStyle = cordColor;
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(anchor.x, anchor.y);
+    ctx.moveTo(targetX, targetY);
     if (tension < 0.22) {
-      const midX = (anchor.x + b.x) / 2;
-      const midY = (anchor.y + b.y) / 2 + 12 * (1 - tension * 3) + Math.sin(time * 8) * 1.5;
+      const midX = (targetX + b.x) / 2;
+      const midY = (targetY + b.y) / 2 + 12 * (1 - tension * 3) + Math.sin(time * 8) * 1.5;
       ctx.quadraticCurveTo(midX, midY, b.x, b.y);
     } else {
       ctx.lineTo(b.x, b.y);
@@ -828,10 +839,53 @@ window.GlacierRenderer = (function () {
     ctx.lineWidth = 1.6;
     ctx.setLineDash([4, 6]);
     ctx.beginPath();
-    ctx.moveTo(anchor.x, anchor.y);
+    ctx.moveTo(targetX, targetY);
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
     ctx.setLineDash([]);
+
+    ctx.restore();
+  }
+
+  function drawSelectionReticle(ctx, obj, time) {
+    if (!obj) return;
+    const pulse = Math.sin(time * 6) * 3;
+    const r = obj.radius + 7 + pulse;
+
+    ctx.save();
+    ctx.translate(obj.x, obj.y);
+
+    // Subtle preview line from explorer to selectable crate or piton when in range
+    const strokeCol = obj.inRange ? "#38bdf8" : "rgba(148, 163, 184, 0.6)";
+
+    // Animated corner reticle arcs
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = 2.4;
+    for (let i = 0; i < 4; i++) {
+      const a0 = i * (Math.PI / 2) + time * 0.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, a0 - 0.35, a0 + 0.35);
+      ctx.stroke();
+    }
+
+    // Crisp compact floating tooltip pill above selected object
+    const label = obj.inRange ? `${obj.label} • ${obj.actionHint}` : `${obj.label} (Out of range)`;
+    ctx.font = "700 11px Segoe UI, sans-serif";
+    const tw = ctx.measureText(label).width + 18;
+    const ty = -r - 22;
+
+    ctx.fillStyle = "rgba(7, 20, 38, 0.88)";
+    ctx.strokeStyle = obj.inRange ? "rgba(125, 211, 252, 0.65)" : "rgba(148, 163, 184, 0.4)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(-tw / 2, ty - 11, tw, 22, 999);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = obj.inRange ? "#f0f9ff" : "#cbd5e1";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, 0, ty);
 
     ctx.restore();
   }
@@ -1217,6 +1271,11 @@ window.GlacierRenderer = (function () {
 
     // Explorer player character holding the Glacier Bobbin
     drawBobbin(ctx, state.bobbin, time);
+
+    // Active keyboard/mouse selection reticle & floating hint
+    if (view.selectedObject) {
+      drawSelectionReticle(ctx, view.selectedObject, time);
+    }
 
     // Particles
     drawParticles(ctx, state.particles);
