@@ -802,6 +802,9 @@
     onWinch(windingIn) {
       audio.playWinchTick(windingIn);
     },
+    onThreadPluck(tension) {
+      audio.playThreadPluck(tension);
+    },
     onPlate(pl) {
       audio.playLatch();
       spawnParticles(pl.x, pl.y - 6, 8, "#fbbf24", 30, 100, 1.8, 3.5);

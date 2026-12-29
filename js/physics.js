@@ -220,6 +220,33 @@ window.GlacierPhysics = (function () {
       }
     }
 
+    // 8c. Collide player with Polarity Bridge Blocks (standable & solid 26x26 anchors)
+    if (state.bridges && state.bridges.blocks) {
+      for (let i = 0; i < state.bridges.blocks.length; i++) {
+        const blk = state.bridges.blocks[i];
+        resolveAABBCollision(b, blk.x - 13, blk.y - 13, 26, 26, "rock", callbacks);
+      }
+    }
+
+    // 8d. Player touching woven pattern threads plucks & vibrates them physically
+    if (state.patterns) {
+      for (let i = 0; i < state.patterns.length; i++) {
+        const pat = state.patterns[i];
+        for (let j = 0; j < pat.threads.length; j++) {
+          const th = pat.threads[j];
+          const na = pat.nodes[th.a];
+          const nb = pat.nodes[th.b];
+          const cp = closestPointOnSegment(b.x, b.y, na.x, na.y, nb.x, nb.y);
+          if (dist(b.x, b.y, cp.x, cp.y) < b.radius + 4) {
+            if (th.vibrate < 0.25 && Math.hypot(b.vx, b.vy) > 40) {
+              th.vibrate = 0.95;
+              if (callbacks && callbacks.onThreadPluck) callbacks.onThreadPluck(th.tension);
+            }
+          }
+        }
+      }
+    }
+
     // 9. Collide player with closed/sliding Ice Gates
     for (let i = 0; i < state.gates.length; i++) {
       const g = state.gates[i];
