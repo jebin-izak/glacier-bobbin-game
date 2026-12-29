@@ -478,6 +478,10 @@
       audio.playThreadPluck(sp.tension);
       spawnParticles((ba.x + bb.x) / 2, (ba.y + bb.y) / 2, 14, "#fbbf24", 45, 150, 2, 4);
     },
+    onRepel(sp, ba, bb) {
+      audio.playReset();
+      spawnParticles((ba.x + bb.x) / 2, (ba.y + bb.y) / 2, 18, "#f43f5e", 60, 190, 2, 4.5);
+    },
     onTune(t) {
       audio.playThreadPluck(t);
     },

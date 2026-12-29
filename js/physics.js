@@ -198,6 +198,7 @@ window.GlacierPhysics = (function () {
       const footY = b.y + b.radius;
       for (let i = 0; i < bs.spans.length; i++) {
         const sp = bs.spans[i];
+        if (!sp.opposite) continue; // Same-polarity cables repel and cannot support weight!
         const by = window.GlacierBridges.bridgeYAtX(bs, sp, b.x);
         if (by === null) continue;
         // One-way walkable surface: land gently when falling onto or walking along bridge
@@ -244,6 +245,7 @@ window.GlacierPhysics = (function () {
         const bottomY = c.y + c.h / 2;
         for (let j = 0; j < bs.spans.length; j++) {
           const sp = bs.spans[j];
+          if (!sp.opposite) continue; // Same-polarity cables cannot support crates!
           const by = window.GlacierBridges.bridgeYAtX(bs, sp, c.x);
           if (by === null) continue;
           if (c.vy >= -20 && bottomY >= by - 10 && bottomY <= by + 20) {

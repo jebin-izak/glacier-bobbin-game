@@ -57,8 +57,8 @@ window.GlacierLevels = [
       { id: "g1", x: 1018, y: 396, w: 20, h: 104 },
     ],
     bridgeBlocks: [
-      { x: 342, y: 492 },
-      { x: 838, y: 492 },
+      { x: 342, y: 492, polarity: "+" },
+      { x: 838, y: 492, polarity: "-" },
     ],
     pattern: {
       name: "Alpine Triangle",
@@ -126,9 +126,9 @@ window.GlacierLevels = [
       { id: "g2", x: 1126, y: 316, w: 20, h: 104 },
     ],
     bridgeBlocks: [
-      { x: 325, y: 402 },
-      { x: 968, y: 662 },
-      { x: 1022, y: 412 },
+      { x: 325, y: 402, polarity: "+" },
+      { x: 968, y: 662, polarity: "-" },
+      { x: 1022, y: 412, polarity: "+" },
     ],
     pattern: {
       name: "Frost Diamond",
@@ -200,10 +200,10 @@ window.GlacierLevels = [
       { id: "g3", x: 1286, y: 356, w: 20, h: 104 },
     ],
     bridgeBlocks: [
-      { x: 270, y: 472 },
-      { x: 668, y: 552 },
-      { x: 762, y: 552 },
-      { x: 1164, y: 452 },
+      { x: 270, y: 472, polarity: "+" },
+      { x: 668, y: 552, polarity: "-" },
+      { x: 762, y: 552, polarity: "+" },
+      { x: 1164, y: 452, polarity: "-" },
     ],
     pattern: {
       name: "Summit Peak",
@@ -284,10 +284,10 @@ window.GlacierLevels = [
       { id: "g4", x: 1408, y: 246, w: 20, h: 104 },
     ],
     bridgeBlocks: [
-      { x: 438, y: 447 },
-      { x: 836, y: 442 },
-      { x: 904, y: 442 },
-      { x: 1274, y: 342 },
+      { x: 438, y: 447, polarity: "+" },
+      { x: 836, y: 442, polarity: "-" },
+      { x: 904, y: 442, polarity: "+" },
+      { x: 1274, y: 342, polarity: "-" },
     ],
     pattern: {
       name: "Glacier Hourglass",

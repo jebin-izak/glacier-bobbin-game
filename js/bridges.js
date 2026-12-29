@@ -1,4 +1,4 @@
-// Walkable Thread Bridge System — Phase 6: Connect blocks across dangerous crevasses
+// Walkable Thread Bridge System — Phase 7: Opposite Polarity Pairing (+ / -)
 window.GlacierBridges = (function () {
   const MAX_SPAN = 640;
   const STABLE_TENSION = 0.58;
@@ -8,10 +8,11 @@ window.GlacierBridges = (function () {
       id: i,
       x: b.x,
       y: b.y,
+      polarity: b.polarity === "-" ? "-" : "+",
     }));
     return {
       blocks,
-      spans: [], // { a, b, tension (0.25..1), loadSag, loadTargetSag, vibrate }
+      spans: [], // { a, b, opposite, tension (0.2..1), loadSag, loadTargetSag, vibrate }
       activeBlock: -1,
       selectedSpan: -1,
     };
@@ -19,6 +20,10 @@ window.GlacierBridges = (function () {
 
   function sameSpan(s, a, b) {
     return (s.a === a && s.b === b) || (s.a === b && s.b === a);
+  }
+
+  function areOpposite(ba, bb) {
+    return ba && bb && ba.polarity !== bb.polarity;
   }
 
   function getSpanEndpoints(bs, span) {
@@ -37,8 +42,9 @@ window.GlacierBridges = (function () {
     const dx = Math.max(1, right.x - left.x);
     const t = Math.max(0, Math.min(1, (x - left.x) / dx));
     const baseY = left.y + (right.y - left.y) * t;
-    // Sag peaks at t = 0.5; tightening tension flattens the bridge dramatically
-    const slackSag = Math.max(2, (1 - span.tension) * 74);
+    // Repelling same-polarity cables refuse to hold tension and sag deeply
+    const effectiveTension = span.opposite ? span.tension : Math.min(0.28, span.tension);
+    const slackSag = Math.max(2, (1 - effectiveTension) * 74);
     const totalSag = slackSag + (span.loadSag || 0);
     return baseY + 4 * totalSag * t * (1 - t);
   }
@@ -109,12 +115,14 @@ window.GlacierBridges = (function () {
       return true;
     }
 
-    // Create a walkable thread bridge starting comfortably firm (0.72) so players can walk immediately
-    // or loosen/tighten with W/S or Mouse Wheel!
+    const opposite = areOpposite(ba, bb);
+    // Opposite polarity (+ / -) snaps into a stable firm bridge;
+    // Same polarity (+ / + or - / -) creates a repelling unstable spark-cable!
     const span = {
       a,
       b,
-      tension: 0.72,
+      opposite,
+      tension: opposite ? 0.76 : 0.25,
       loadSag: 0,
       loadTargetSag: 0,
       vibrate: 1.0,
@@ -123,7 +131,11 @@ window.GlacierBridges = (function () {
     bs.selectedSpan = bs.spans.length - 1;
     bs.activeBlock = -1;
 
-    if (callbacks && callbacks.onBuilt) callbacks.onBuilt(span, ba, bb);
+    if (opposite) {
+      if (callbacks && callbacks.onBuilt) callbacks.onBuilt(span, ba, bb);
+    } else {
+      if (callbacks && callbacks.onRepel) callbacks.onRepel(span, ba, bb);
+    }
     return true;
   }
 
@@ -134,10 +146,11 @@ window.GlacierBridges = (function () {
     }
     const sp = bs.spans[bs.selectedSpan];
     const prev = sp.tension;
-    sp.tension = Math.max(0.2, Math.min(1.0, sp.tension + delta));
+    const maxAllowed = sp.opposite ? 1.0 : 0.3;
+    sp.tension = Math.max(0.2, Math.min(maxAllowed, sp.tension + delta));
     if (Math.abs(sp.tension - prev) < 0.002) return false;
     sp.vibrate = 0.7;
-    if (callbacks && callbacks.onTune) callbacks.onTune(sp.tension);
+    if (callbacks && callbacks.onTune) callbacks.onTune(sp.tension, sp.opposite);
     return true;
   }
 
@@ -149,6 +162,10 @@ window.GlacierBridges = (function () {
     bs.selectedSpan = bs.spans.length - 1;
     if (callbacks && callbacks.onRemove) callbacks.onRemove();
     return true;
+  }
+
+  function isSpanStable(sp) {
+    return !!(sp && sp.opposite && sp.tension >= STABLE_TENSION);
   }
 
   function update(bs, dt) {
@@ -165,106 +182,124 @@ window.GlacierBridges = (function () {
     if (!bs || bs.blocks.length === 0) return;
     ctx.save();
 
-    // 1. Draw constructed thread bridges (twin braided cables + frost/wood slat treads)
+    // 1. Draw constructed thread bridges (opposite polarity stable vs same polarity repelling)
     for (let i = 0; i < bs.spans.length; i++) {
       const sp = bs.spans[i];
       const ep = getSpanEndpoints(bs, sp);
       if (!ep) continue;
       const { left, right } = ep;
-      const stable = sp.tension >= STABLE_TENSION;
+      const stable = isSpanStable(sp);
+      const repelling = !sp.opposite;
       const isSelected = i === bs.selectedSpan;
       const dist = Math.hypot(right.x - left.x, right.y - left.y);
       const slats = Math.max(6, Math.floor(dist / 22));
+      const jitter = repelling ? Math.sin(time * 38 + i) * 3.5 : 0;
 
-      // Subtle glowing guide halo under stable or selected bridge
-      if (stable || isSelected) {
-        ctx.strokeStyle = isSelected
+      // Halo glow under bridge
+      ctx.strokeStyle = repelling
+        ? "rgba(244, 63, 94, 0.34)"
+        : isSelected
           ? "rgba(56, 189, 248, 0.36)"
-          : "rgba(251, 191, 36, 0.22)";
-        ctx.lineWidth = 14;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        for (let s = 0; s <= slats; s++) {
-          const x = left.x + ((right.x - left.x) * s) / slats;
-          const y = bridgeYAtX(bs, sp, x);
-          if (s === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-      }
-
-      // Secondary upper handrail cord for alpine suspension bridge silhouette
-      ctx.strokeStyle = stable ? "rgba(251, 191, 36, 0.52)" : "rgba(125, 211, 252, 0.45)";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      for (let s = 0; s <= slats; s++) {
-        const x = left.x + ((right.x - left.x) * s) / slats;
-        const y = bridgeYAtX(bs, sp, x) - 10;
-        if (s === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-
-      // Primary braided load-bearing bridge cable
-      ctx.strokeStyle = stable ? "#fbbf24" : "#38bdf8";
-      ctx.lineWidth = isSelected ? 5.2 : 4.2;
+          : stable
+            ? "rgba(251, 191, 36, 0.24)"
+            : "rgba(56, 189, 248, 0.18)";
+      ctx.lineWidth = 14;
       ctx.lineCap = "round";
       ctx.beginPath();
       for (let s = 0; s <= slats; s++) {
         const x = left.x + ((right.x - left.x) * s) / slats;
-        const y = bridgeYAtX(bs, sp, x);
+        const y = bridgeYAtX(bs, sp, x) + (repelling ? Math.sin(time * 42 + s) * 2.8 : 0);
         if (s === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
       ctx.stroke();
 
-      // Individual alpine timber / frosted slat treads + vertical cord ties
-      for (let s = 1; s < slats; s++) {
+      // Secondary upper handrail cord
+      ctx.strokeStyle = repelling
+        ? "rgba(251, 113, 133, 0.65)"
+        : stable
+          ? "rgba(251, 191, 36, 0.56)"
+          : "rgba(125, 211, 252, 0.45)";
+      ctx.lineWidth = 1.6;
+      if (repelling) ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      for (let s = 0; s <= slats; s++) {
         const x = left.x + ((right.x - left.x) * s) / slats;
-        const y = bridgeYAtX(bs, sp, x);
-        if (s % 2 === 0) {
-          ctx.strokeStyle = "rgba(240, 249, 255, 0.35)";
-          ctx.lineWidth = 1.2;
+        const y = bridgeYAtX(bs, sp, x) - 10 + jitter;
+        if (s === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Primary load-bearing braided cable
+      ctx.strokeStyle = repelling ? "#f43f5e" : stable ? "#fbbf24" : "#38bdf8";
+      ctx.lineWidth = isSelected ? 5.2 : 4.2;
+      ctx.lineCap = "round";
+      if (repelling) ctx.setLineDash([9, 5]);
+      ctx.beginPath();
+      for (let s = 0; s <= slats; s++) {
+        const x = left.x + ((right.x - left.x) * s) / slats;
+        const y = bridgeYAtX(bs, sp, x) + (repelling ? Math.sin(time * 40 + s * 1.4) * 3.2 : 0);
+        if (s === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Timber / frosted slat treads on opposite-polarity bridges only (mismatched stays broken!)
+      if (!repelling) {
+        for (let s = 1; s < slats; s++) {
+          const x = left.x + ((right.x - left.x) * s) / slats;
+          const y = bridgeYAtX(bs, sp, x);
+          if (s % 2 === 0) {
+            ctx.strokeStyle = "rgba(240, 249, 255, 0.35)";
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(x, y - 10);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+          }
+          ctx.fillStyle = stable ? "#92400e" : "#1e3a5f";
+          ctx.strokeStyle = stable ? "#fde68a" : "#bae6fd";
+          ctx.lineWidth = 1.1;
           ctx.beginPath();
-          ctx.moveTo(x, y - 10);
-          ctx.lineTo(x, y);
+          ctx.roundRect(x - 7, y - 2, 14, 6, 2);
+          ctx.fill();
           ctx.stroke();
         }
-        ctx.fillStyle = stable ? "#92400e" : "#1e3a5f";
-        ctx.strokeStyle = stable ? "#fde68a" : "#bae6fd";
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.roundRect(x - 7, y - 2, 14, 6, 2);
-        ctx.fill();
-        ctx.stroke();
       }
 
-      // Small compact stability readout when bridge is selected
-      if (isSelected) {
+      // Status pill (always shown when repelling, or when selected)
+      if (repelling || isSelected) {
         const midX = (left.x + right.x) / 2;
         const midY = bridgeYAtX(bs, sp, midX) - 28;
         const pct = Math.round(sp.tension * 100);
-        const label = stable ? `BRIDGE STABLE ${pct}%` : `BRIDGE SLACK ${pct}%`;
+        const label = repelling
+          ? "⚠ REPELLING (PAIR + WITH −)"
+          : stable
+            ? `✦ STABLE +/− ${pct}%`
+            : `SLACK +/− ${pct}%`;
         ctx.font = "700 10px Segoe UI, sans-serif";
         const tw = ctx.measureText(label).width + 16;
-        ctx.fillStyle = "rgba(7, 20, 38, 0.88)";
-        ctx.strokeStyle = stable ? "#fbbf24" : "#38bdf8";
+        ctx.fillStyle = "rgba(7, 20, 38, 0.9)";
+        ctx.strokeStyle = repelling ? "#f43f5e" : stable ? "#fbbf24" : "#38bdf8";
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.roundRect(midX - tw / 2, midY - 9, tw, 18, 999);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = stable ? "#fde68a" : "#bae6fd";
+        ctx.fillStyle = repelling ? "#fda4af" : stable ? "#fde68a" : "#bae6fd";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(label, midX, midY);
       }
     }
 
-    // 2. Live elastic preview bridge cable from activeBlock to cursor
+    // 2. Live elastic preview cable from activeBlock to cursor
     if (bs.activeBlock !== -1 && pointerWorld) {
       const ba = bs.blocks[bs.activeBlock];
-      ctx.strokeStyle = "rgba(251, 191, 36, 0.72)";
+      ctx.strokeStyle = ba.polarity === "+" ? "rgba(251, 191, 36, 0.78)" : "rgba(56, 189, 248, 0.78)";
       ctx.lineWidth = 3;
       ctx.setLineDash([8, 6]);
       ctx.beginPath();
@@ -274,43 +309,66 @@ window.GlacierBridges = (function () {
       ctx.setLineDash([]);
     }
 
-    // 3. Draw frosted timber & brass mooring blocks on cliff edges
+    // 3. Draw Polarity Mooring Blocks (+ Warm Amber / − Frost Cyan)
+    const activeBlk = bs.activeBlock !== -1 ? bs.blocks[bs.activeBlock] : null;
     for (let i = 0; i < bs.blocks.length; i++) {
       const b = bs.blocks[i];
+      const isPos = b.polarity === "+";
       const isActive = i === bs.activeBlock;
+      const isCompatible = activeBlk && !isActive && activeBlk.polarity !== b.polarity;
+      const isMismatch = activeBlk && !isActive && activeBlk.polarity === b.polarity;
       const pulse = 0.8 + Math.sin(time * 4.5 + i) * 0.2;
 
-      const glow = ctx.createRadialGradient(b.x, b.y, 4, b.x, b.y, isActive ? 28 : 19 * pulse);
-      glow.addColorStop(0, isActive ? "rgba(251, 191, 36, 0.75)" : "rgba(56, 189, 248, 0.48)");
-      glow.addColorStop(1, "rgba(56, 189, 248, 0)");
+      // Highlight compatible opposite-polarity blocks brightly while connecting!
+      const glowRadius = isActive || isCompatible ? 30 : 20 * pulse;
+      const glow = ctx.createRadialGradient(b.x, b.y, 4, b.x, b.y, glowRadius);
+      if (isMismatch) {
+        glow.addColorStop(0, "rgba(244, 63, 94, 0.45)");
+        glow.addColorStop(1, "rgba(244, 63, 94, 0)");
+      } else if (isPos) {
+        glow.addColorStop(0, isCompatible ? "rgba(251, 191, 36, 0.88)" : "rgba(251, 191, 36, 0.56)");
+        glow.addColorStop(1, "rgba(251, 191, 36, 0)");
+      } else {
+        glow.addColorStop(0, isCompatible ? "rgba(56, 189, 248, 0.88)" : "rgba(56, 189, 248, 0.56)");
+        glow.addColorStop(1, "rgba(56, 189, 248, 0)");
+      }
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(b.x, b.y, isActive ? 28 : 19 * pulse, 0, Math.PI * 2);
+      ctx.arc(b.x, b.y, glowRadius, 0, Math.PI * 2);
       ctx.fill();
 
-      // Sturdy bollard block body
-      ctx.fillStyle = "#451a03";
-      ctx.strokeStyle = isActive ? "#fbbf24" : "#bae6fd";
-      ctx.lineWidth = 2.4;
+      // Dashed attraction ring around opposite-polarity targets
+      if (isCompatible) {
+        ctx.strokeStyle = isPos ? "#fbbf24" : "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 20 + Math.sin(time * 7) * 2.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Mooring block body colored by polarity
+      ctx.fillStyle = isPos ? "#78350f" : "#0c4a6e";
+      ctx.strokeStyle = isMismatch ? "#f43f5e" : isPos ? "#fbbf24" : "#7dd3fc";
+      ctx.lineWidth = isActive || isCompatible ? 3 : 2.3;
       ctx.beginPath();
-      ctx.roundRect(b.x - 11, b.y - 11, 22, 22, 5);
+      ctx.roundRect(b.x - 13, b.y - 13, 26, 26, 6);
       ctx.fill();
       ctx.stroke();
 
       // Snow dusting cap
-      ctx.fillStyle = "#f0f9ff";
+      ctx.fillStyle = "rgba(240, 249, 255, 0.82)";
       ctx.beginPath();
-      ctx.roundRect(b.x - 10, b.y - 12, 20, 5, 2.5);
+      ctx.roundRect(b.x - 11, b.y - 14, 22, 4.5, 2);
       ctx.fill();
 
-      // Brass tie ring center
-      ctx.fillStyle = isActive ? "#fef08a" : "#f59e0b";
-      ctx.beginPath();
-      ctx.arc(b.x, b.y + 1, 4.8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#1e293b";
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
+      // Crisp + or − polarity symbol
+      ctx.fillStyle = isPos ? "#fef08a" : "#e0f2fe";
+      ctx.font = "900 17px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(isPos ? "+" : "−", b.x, b.y + 1.5);
     }
 
     ctx.restore();
@@ -319,6 +377,8 @@ window.GlacierBridges = (function () {
   return {
     initBridgeState,
     bridgeYAtX,
+    areOpposite,
+    isSpanStable,
     findBlockAtPoint,
     findSpanAtPoint,
     clickBlock,
