@@ -108,6 +108,11 @@
       elapsed: 0,
       latches: 0,
       particles: [],
+      spool: {
+        budget: level.spoolBudget || 1200,
+        remaining: level.spoolBudget || 1200,
+      },
+      spoolWarningTimer: 0,
       pattern: bobbinSys.initPatternState(level),
       bridges: bridgeSys.initBridgeState(level),
       wind: windSys.initWindState(level),
@@ -282,9 +287,20 @@
       if (dots[idx]) dots[idx].classList.toggle("collected", c.collected);
     });
 
-    const pct = Math.round(state.bobbin.cordRemaining * 100);
-    hudSpoolFill.style.width = `${pct}%`;
-    hudSpoolText.textContent = `${pct}%`;
+    const spoolPct = state.spool
+      ? Math.max(0, Math.min(100, Math.round((state.spool.remaining / state.spool.budget) * 100)))
+      : Math.round(state.bobbin.cordRemaining * 100);
+    hudSpoolFill.style.width = `${spoolPct}%`;
+    hudSpoolFill.style.background =
+      spoolPct <= 22
+        ? "linear-gradient(90deg, #e11d48, #fb7185)"
+        : "linear-gradient(90deg, #f43f5e, #fbbf24)";
+    hudSpoolText.textContent = `${spoolPct}%`;
+    hudSpoolText.style.color =
+      state.spoolWarningTimer > 0 || spoolPct <= 22 ? "#fda4af" : "#bae6fd";
+    if (state.spoolWarningTimer > 0) {
+      hintText.textContent = "⚠ Out of thread! Press Z (undo pattern) or X (remove bridge) to reclaim spool.";
+    }
 
     // Refresh active selection object metadata for HUD & canvas reticle
     const objs = physics.getSelectableObjects(state);
@@ -469,7 +485,33 @@
     }
   }
 
+  function canSpendSpool(amount) {
+    if (!state || !state.spool) return true;
+    return state.spool.remaining >= amount - 0.5;
+  }
+
+  function spendSpool(amount) {
+    if (!state || !state.spool) return;
+    state.spool.remaining = Math.max(0, state.spool.remaining - amount);
+  }
+
+  function refundSpool(amount) {
+    if (!state || !state.spool) return;
+    state.spool.remaining = Math.min(state.spool.budget, state.spool.remaining + amount);
+  }
+
+  function triggerOutOfThread(pos) {
+    audio.playReset();
+    if (state) state.spoolWarningTimer = 2.6;
+    if (pos) spawnParticles(pos.x, pos.y, 14, "#f43f5e", 45, 160, 2, 4);
+    updateHud();
+  }
+
   const patternCallbacks = {
+    canSpend: canSpendSpool,
+    onSpend: spendSpool,
+    onRefund: refundSpool,
+    onOutOfThread: triggerOutOfThread,
     onPegStart(peg) {
       audio.playWinchTick(true);
       spawnParticles(peg.x, peg.y, 6, "#fde68a", 30, 90, 1.5, 3);
@@ -491,6 +533,10 @@
   };
 
   const bridgeCallbacks = {
+    canSpend: canSpendSpool,
+    onSpend: spendSpool,
+    onRefund: refundSpool,
+    onOutOfThread: triggerOutOfThread,
     onStart(blk) {
       audio.playWinchTick(true);
       spawnParticles(blk.x, blk.y, 7, "#fbbf24", 35, 100, 1.8, 3.2);
@@ -992,6 +1038,9 @@
       windSys.applyToBridges(state.wind, state.bridges, rawDt);
       bobbinSys.update(state.pattern, rawDt);
       bridgeSys.update(state.bridges, rawDt, bridgeCallbacks);
+      if (state.spoolWarningTimer > 0) {
+        state.spoolWarningTimer = Math.max(0, state.spoolWarningTimer - rawDt);
+      }
       updateParticles(rawDt);
       updateCamera(Math.min(1, rawDt * 6));
       updateHud();

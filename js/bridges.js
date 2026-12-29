@@ -155,6 +155,12 @@ window.GlacierBridges = (function () {
       return true;
     }
 
+    // Check limited thread spool budget before building bridge!
+    if (callbacks && callbacks.canSpend && !callbacks.canSpend(d)) {
+      if (callbacks.onOutOfThread) callbacks.onOutOfThread(bb);
+      return false;
+    }
+
     const opposite = areOpposite(ba, bb);
     // Opposite polarity (+ / -) snaps into a stable firm bridge;
     // Same polarity (+ / + or - / -) creates a repelling unstable spark-cable!
@@ -163,6 +169,7 @@ window.GlacierBridges = (function () {
       b,
       opposite,
       tension: opposite ? 0.76 : 0.25,
+      length: d,
       loadSag: 0,
       loadTargetSag: 0,
       vibrate: 1.0,
@@ -170,6 +177,7 @@ window.GlacierBridges = (function () {
     bs.spans.push(span);
     bs.selectedSpan = bs.spans.length - 1;
     bs.activeBlock = -1;
+    if (callbacks && callbacks.onSpend) callbacks.onSpend(d);
 
     if (opposite) {
       if (callbacks && callbacks.onBuilt) callbacks.onBuilt(span, ba, bb);
@@ -198,8 +206,11 @@ window.GlacierBridges = (function () {
     if (!bs || bs.spans.length === 0) return false;
     const target = idx !== undefined && idx >= 0 ? idx : bs.spans.length - 1;
     if (target < 0 || target >= bs.spans.length) return false;
-    bs.spans.splice(target, 1);
+    const removed = bs.spans.splice(target, 1)[0];
     bs.selectedSpan = bs.spans.length - 1;
+    if (callbacks && callbacks.onRefund && removed && removed.length) {
+      callbacks.onRefund(removed.length);
+    }
     if (callbacks && callbacks.onRemove) callbacks.onRemove();
     return true;
   }

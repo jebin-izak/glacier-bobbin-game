@@ -113,12 +113,20 @@ window.GlacierBobbinSystem = (function () {
       return true;
     }
 
+    // Check limited thread spool budget before weaving!
+    const segLen = Math.hypot(pat.nodes[b].x - pat.nodes[a].x, pat.nodes[b].y - pat.nodes[a].y);
+    if (callbacks && callbacks.canSpend && !callbacks.canSpend(segLen)) {
+      if (callbacks.onOutOfThread) callbacks.onOutOfThread(pat.nodes[b]);
+      return false;
+    }
+
     // Create new braided thread starting slightly slack (player winds it taut!)
-    const newThread = { a, b, tension: 0.36, vibrate: 1.0 };
+    const newThread = { a, b, tension: 0.36, vibrate: 1.0, length: segLen };
     pat.threads.push(newThread);
     pat.selectedThread = pat.threads.length - 1;
     // Chain seamlessly from b so weaving triangles/diamonds feels effortless!
     pat.activePeg = pegIdx;
+    if (callbacks && callbacks.onSpend) callbacks.onSpend(segLen);
 
     if (callbacks && callbacks.onThreadAdded) callbacks.onThreadAdded(newThread, pat.nodes[a], pat.nodes[b]);
     const wasComplete = pat.complete;
@@ -157,9 +165,12 @@ window.GlacierBobbinSystem = (function () {
       return true;
     }
     if (pat.threads.length === 0) return false;
-    pat.threads.pop();
+    const removed = pat.threads.pop();
     pat.selectedThread = pat.threads.length - 1;
     pat.activePeg = -1;
+    if (callbacks && callbacks.onRefund && removed && removed.length) {
+      callbacks.onRefund(removed.length);
+    }
     evaluatePattern(pat);
     if (callbacks && callbacks.onUndo) callbacks.onUndo();
     return true;
