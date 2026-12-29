@@ -1,4 +1,4 @@
-// Walkable Thread Bridge System — Phase 8: Select, Move, Rotate & Connect Polarity Blocks
+// Walkable Thread Bridge System — Phase 9: Locked Stable Bridges Over Crevasses
 window.GlacierBridges = (function () {
   const MAX_SPAN = 640;
   const STABLE_TENSION = 0.58;
@@ -204,14 +204,62 @@ window.GlacierBridges = (function () {
     return true;
   }
 
-  function isSpanStable(sp) {
-    return !!(sp && sp.opposite && sp.tension >= STABLE_TENSION);
+  function getBridgeIntegrity(bs, sp) {
+    if (!bs || !sp) {
+      return { opposite: false, aligned: false, tensioned: false, locked: false, label: "INVALID" };
+    }
+    const opposite = !!sp.opposite;
+    const aligned = opposite ? isSpanAligned(bs, sp) : false;
+    const tensioned = sp.tension >= STABLE_TENSION;
+    const locked = opposite && aligned && tensioned;
+    let label = "⚠ REPELLING (PAIR + WITH −)";
+    if (locked) label = "✦ LOCKED BRIDGE";
+    else if (opposite && !aligned) label = "↻ ROTATE BLOCKS [ ] TO LOCK";
+    else if (opposite && !tensioned) label = `SLACK +/− ${Math.round(sp.tension * 100)}%`;
+    return { opposite, aligned, tensioned, locked, label };
   }
 
-  function update(bs, dt) {
+  function isSpanStable(sp, bs) {
+    if (!sp || !sp.opposite) return false;
+    if (bs) return getBridgeIntegrity(bs, sp).locked;
+    return sp.tension >= STABLE_TENSION;
+  }
+
+  function getCrevasseBridgeStatus(bs, crevasses) {
+    const list = crevasses || [];
+    if (!bs || list.length === 0) return { bridged: 0, total: 0 };
+    let bridged = 0;
+    for (let i = 0; i < list.length; i++) {
+      const cr = list[i];
+      const crLeft = cr.x + 28;
+      const crRight = cr.x + cr.w - 28;
+      const hasBridge = bs.spans.some((sp) => {
+        if (!getBridgeIntegrity(bs, sp).locked) return false;
+        const ep = getSpanEndpoints(bs, sp);
+        if (!ep) return false;
+        return ep.left.x <= crLeft && ep.right.x >= crRight;
+      });
+      if (hasBridge) bridged += 1;
+    }
+    return { bridged, total: list.length };
+  }
+
+  function update(bs, dt, callbacks) {
     if (!bs) return;
     for (let i = 0; i < bs.spans.length; i++) {
       const sp = bs.spans[i];
+      const integrity = getBridgeIntegrity(bs, sp);
+      const wasLocked = sp.wasLocked || false;
+      sp.locked = integrity.locked;
+      sp.wasLocked = integrity.locked;
+      sp.lockProgress = sp.lockProgress || 0;
+      const targetLock = integrity.locked ? 1 : 0;
+      sp.lockProgress += (targetLock - sp.lockProgress) * Math.min(1, dt * 6);
+
+      if (integrity.locked && !wasLocked && callbacks && callbacks.onLock) {
+        callbacks.onLock(sp, bs.blocks[sp.a], bs.blocks[sp.b]);
+      }
+
       sp.loadSag += (sp.loadTargetSag - sp.loadSag) * Math.min(1, dt * 10);
       sp.loadTargetSag = 0;
       sp.vibrate = Math.max(0, sp.vibrate - dt * 2.5);
@@ -222,28 +270,46 @@ window.GlacierBridges = (function () {
     if (!bs || bs.blocks.length === 0) return;
     ctx.save();
 
-    // 1. Draw constructed thread bridges (opposite polarity stable vs same polarity repelling)
+    // 1. Draw constructed thread bridges (locked crystal bridge vs unaligned/slack vs repelling)
     for (let i = 0; i < bs.spans.length; i++) {
       const sp = bs.spans[i];
       const ep = getSpanEndpoints(bs, sp);
       if (!ep) continue;
       const { left, right } = ep;
-      const stable = isSpanStable(sp);
+      const integrity = getBridgeIntegrity(bs, sp);
+      const locked = integrity.locked;
+      const stable = integrity.tensioned && integrity.opposite;
       const repelling = !sp.opposite;
       const isSelected = i === bs.selectedSpan;
       const dist = Math.hypot(right.x - left.x, right.y - left.y);
       const slats = Math.max(6, Math.floor(dist / 22));
       const jitter = repelling ? Math.sin(time * 38 + i) * 3.5 : 0;
 
+      // Reinforced under-bridge arch truss when LOCKED over a crevasse!
+      if (locked && !repelling) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(186, 230, 253, 0.42)";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        const midX = (left.x + right.x) / 2;
+        const archDip = Math.min(44, dist * 0.09);
+        ctx.moveTo(left.x, left.y + 4);
+        ctx.quadraticCurveTo(midX, Math.max(left.y, right.y) + archDip, right.x, right.y + 4);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Halo glow under bridge
       ctx.strokeStyle = repelling
         ? "rgba(244, 63, 94, 0.34)"
-        : isSelected
-          ? "rgba(56, 189, 248, 0.36)"
-          : stable
-            ? "rgba(251, 191, 36, 0.24)"
-            : "rgba(56, 189, 248, 0.18)";
-      ctx.lineWidth = 14;
+        : locked
+          ? "rgba(251, 191, 36, 0.34)"
+          : isSelected
+            ? "rgba(56, 189, 248, 0.36)"
+            : stable
+              ? "rgba(251, 191, 36, 0.2)"
+              : "rgba(56, 189, 248, 0.18)";
+      ctx.lineWidth = locked ? 16 : 14;
       ctx.lineCap = "round";
       ctx.beginPath();
       for (let s = 0; s <= slats; s++) {
@@ -310,26 +376,21 @@ window.GlacierBridges = (function () {
         }
       }
 
-      // Status pill (always shown when repelling, or when selected)
-      if (repelling || isSelected) {
+      // Status pill (shown when repelling, unaligned, or selected)
+      if (repelling || !locked || isSelected) {
         const midX = (left.x + right.x) / 2;
         const midY = bridgeYAtX(bs, sp, midX) - 28;
-        const pct = Math.round(sp.tension * 100);
-        const label = repelling
-          ? "⚠ REPELLING (PAIR + WITH −)"
-          : stable
-            ? `✦ STABLE +/− ${pct}%`
-            : `SLACK +/− ${pct}%`;
+        const label = integrity.label;
         ctx.font = "700 10px Segoe UI, sans-serif";
         const tw = ctx.measureText(label).width + 16;
         ctx.fillStyle = "rgba(7, 20, 38, 0.9)";
-        ctx.strokeStyle = repelling ? "#f43f5e" : stable ? "#fbbf24" : "#38bdf8";
+        ctx.strokeStyle = repelling ? "#f43f5e" : locked ? "#fbbf24" : "#38bdf8";
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.roundRect(midX - tw / 2, midY - 9, tw, 18, 999);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = repelling ? "#fda4af" : stable ? "#fde68a" : "#bae6fd";
+        ctx.fillStyle = repelling ? "#fda4af" : locked ? "#fde68a" : "#bae6fd";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(label, midX, midY);
@@ -459,6 +520,8 @@ window.GlacierBridges = (function () {
     moveBlock,
     rotateBlock,
     isSpanAligned,
+    getBridgeIntegrity,
+    getCrevasseBridgeStatus,
     bridgeYAtX,
     areOpposite,
     isSpanStable,

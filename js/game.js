@@ -11,6 +11,7 @@
   const hudSpoolFill = document.getElementById("hud-spool-fill");
   const hudSpoolText = document.getElementById("hud-spool-text");
   const hudSelected = document.getElementById("hud-selected");
+  const hudBridges = document.getElementById("hud-bridges");
   const hintBar = document.getElementById("hint-bar");
   const hintText = document.getElementById("hint-text");
 
@@ -292,6 +293,12 @@
     if (hudSelected) {
       hudSelected.textContent = activeObj ? activeObj.label : "Auto";
     }
+    if (hudBridges && state.bridges) {
+      const status = bridgeSys.getCrevasseBridgeStatus(state.bridges, state.level.crevasses);
+      hudBridges.textContent = `${status.bridged}/${status.total}`;
+      hudBridges.style.color =
+        status.total > 0 && status.bridged >= status.total ? "#fde68a" : "#bae6fd";
+    }
   }
 
   function startLevel(idx) {
@@ -481,6 +488,22 @@
     onBuilt(sp, ba, bb) {
       audio.playThreadPluck(sp.tension);
       spawnParticles((ba.x + bb.x) / 2, (ba.y + bb.y) / 2, 14, "#fbbf24", 45, 150, 2, 4);
+    },
+    onLock(sp, ba, bb) {
+      audio.playPatternComplete();
+      for (let k = 1; k <= 5; k++) {
+        const t = k / 6;
+        spawnParticles(
+          ba.x + (bb.x - ba.x) * t,
+          ba.y + (bb.y - ba.y) * t,
+          6,
+          "#fde68a",
+          35,
+          120,
+          2,
+          4
+        );
+      }
     },
     onRepel(sp, ba, bb) {
       audio.playReset();
@@ -952,7 +975,7 @@
         }
       }
       bobbinSys.update(state.pattern, rawDt);
-      bridgeSys.update(state.bridges, rawDt);
+      bridgeSys.update(state.bridges, rawDt, bridgeCallbacks);
       updateParticles(rawDt);
       updateCamera(Math.min(1, rawDt * 6));
       updateHud();
