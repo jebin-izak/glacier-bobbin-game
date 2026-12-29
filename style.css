@@ -70,6 +70,56 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.progress-bar {
+  width: 66px;
+}
+
+.progress-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #fbbf24);
+  transition: width 0.2s ease;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 8px currentColor;
+  flex-shrink: 0;
+}
+
+.status-dot.status-playing {
+  background: #38bdf8;
+  color: #38bdf8;
+}
+
+.status-dot.status-weaving {
+  background: #fbbf24;
+  color: #fbbf24;
+}
+
+.status-dot.status-ready {
+  background: #34d399;
+  color: #34d399;
+}
+
+.status-dot.status-warn {
+  background: #fb7185;
+  color: #fb7185;
+}
+
+.hud-status-text {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--snow-white);
+  white-space: nowrap;
 }
 
 .hud-badge {

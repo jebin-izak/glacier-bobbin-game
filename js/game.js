@@ -10,6 +10,10 @@
   const hudCrystals = document.getElementById("hud-crystals");
   const hudSpoolFill = document.getElementById("hud-spool-fill");
   const hudSpoolText = document.getElementById("hud-spool-text");
+  const hudProgressFill = document.getElementById("hud-progress-fill");
+  const hudProgressText = document.getElementById("hud-progress-text");
+  const hudStatusDot = document.getElementById("hud-status-dot");
+  const hudStatus = document.getElementById("hud-status");
   const hudSelected = document.getElementById("hud-selected");
   const hudBridges = document.getElementById("hud-bridges");
   const hudWind = document.getElementById("hud-wind");
@@ -287,6 +291,7 @@
       if (dots[idx]) dots[idx].classList.toggle("collected", c.collected);
     });
 
+    const spoolRem = state.spool ? Math.round(state.spool.remaining) : 0;
     const spoolPct = state.spool
       ? Math.max(0, Math.min(100, Math.round((state.spool.remaining / state.spool.budget) * 100)))
       : Math.round(state.bobbin.cordRemaining * 100);
@@ -295,12 +300,55 @@
       spoolPct <= 22
         ? "linear-gradient(90deg, #e11d48, #fb7185)"
         : "linear-gradient(90deg, #f43f5e, #fbbf24)";
-    hudSpoolText.textContent = `${spoolPct}%`;
+    hudSpoolText.textContent = state.spool ? `${spoolRem} (${spoolPct}%)` : `${spoolPct}%`;
     hudSpoolText.style.color =
       state.spoolWarningTimer > 0 || spoolPct <= 22 ? "#fda4af" : "#bae6fd";
     if (state.spoolWarningTimer > 0) {
       hintText.textContent = "⚠ Out of thread! Press Z (undo pattern) or X (remove bridge) to reclaim spool.";
     }
+
+    // Unified Puzzle Progress (pattern edges tensioned + locked crevasse bridges)
+    const patStatus = state.pattern
+      ? bobbinSys.evaluatePattern(state.pattern)
+      : { tensioned: 0, total: 0, complete: false };
+    const brStatus = state.bridges
+      ? bridgeSys.getCrevasseBridgeStatus(state.bridges, state.level.crevasses)
+      : { bridged: 0, total: 0 };
+    const progDone = patStatus.tensioned + brStatus.bridged;
+    const progTotal = patStatus.total + brStatus.total;
+    const progPct = progTotal > 0 ? Math.min(100, Math.round((progDone / progTotal) * 100)) : 0;
+    if (hudProgressFill) hudProgressFill.style.width = `${progPct}%`;
+    if (hudProgressText) hudProgressText.textContent = `${progPct}%`;
+
+    // Live Game Status badge
+    let statusLabel = "PLAYING";
+    let statusClass = "status-playing";
+    if (mode === "levels") {
+      statusLabel = "PAUSED";
+      statusClass = "status-playing";
+    } else if (mode === "complete" || mode === "all_complete") {
+      statusLabel = "COMPLETE";
+      statusClass = "status-ready";
+    } else if (state.spoolWarningTimer > 0) {
+      statusLabel = "OUT OF THREAD";
+      statusClass = "status-warn";
+    } else if (spoolPct <= 22) {
+      statusLabel = "LOW THREAD";
+      statusClass = "status-warn";
+    } else if (
+      (state.pattern && state.pattern.activePeg !== -1) ||
+      (state.bridges && state.bridges.activeBlock !== -1) ||
+      state.bobbin.tether ||
+      state.bobbin.crateTether
+    ) {
+      statusLabel = "WEAVING";
+      statusClass = "status-weaving";
+    } else if (progTotal > 0 && progDone >= progTotal) {
+      statusLabel = "SEAL OPEN";
+      statusClass = "status-ready";
+    }
+    if (hudStatus) hudStatus.textContent = statusLabel;
+    if (hudStatusDot) hudStatusDot.className = `status-dot ${statusClass}`;
 
     // Refresh active selection object metadata for HUD & canvas reticle
     const objs = physics.getSelectableObjects(state);
