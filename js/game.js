@@ -12,6 +12,7 @@
   const hudSpoolText = document.getElementById("hud-spool-text");
   const hudSelected = document.getElementById("hud-selected");
   const hudBridges = document.getElementById("hud-bridges");
+  const hudWind = document.getElementById("hud-wind");
   const hintBar = document.getElementById("hint-bar");
   const hintText = document.getElementById("hint-text");
 
@@ -42,6 +43,7 @@
   const physics = window.GlacierPhysics;
   const bobbinSys = window.GlacierBobbinSystem;
   const bridgeSys = window.GlacierBridges;
+  const windSys = window.GlacierWind;
   const renderer = window.GlacierRenderer;
   const audio = window.GlacierAudio;
 
@@ -108,6 +110,7 @@
       particles: [],
       pattern: bobbinSys.initPatternState(level),
       bridges: bridgeSys.initBridgeState(level),
+      wind: windSys.initWindState(level),
       crystals: level.crystals.map((c) => ({ x: c.x, y: c.y, collected: false })),
       crates: (level.crates || []).map((c) => ({
         x: c.x,
@@ -298,6 +301,16 @@
       hudBridges.textContent = `${status.bridged}/${status.total}`;
       hudBridges.style.color =
         status.total > 0 && status.bridged >= status.total ? "#fde68a" : "#bae6fd";
+    }
+    if (hudWind && state.wind) {
+      const arrow = state.wind.force >= 0 ? "→" : "←";
+      hudWind.textContent = `${arrow} ${state.wind.label}`;
+      hudWind.style.color =
+        state.wind.intensity > 0.65
+          ? "#fda4af"
+          : state.wind.intensity > 0.4
+            ? "#fde68a"
+            : "#bae6fd";
     }
   }
 
@@ -974,6 +987,9 @@
           }
         }
       }
+      windSys.update(state.wind, rawDt);
+      windSys.applyToPattern(state.wind, state.pattern, rawDt);
+      windSys.applyToBridges(state.wind, state.bridges, rawDt);
       bobbinSys.update(state.pattern, rawDt);
       bridgeSys.update(state.bridges, rawDt, bridgeCallbacks);
       updateParticles(rawDt);

@@ -1192,6 +1192,9 @@ window.GlacierRenderer = (function () {
 
     drawBackground(ctx, width, height, view.camX, time);
     drawSnowfall(ctx, width, height, time, dt);
+    if (state.wind && window.GlacierWind) {
+      window.GlacierWind.drawWindStreaks(ctx, width, height, state.wind, time, dt);
+    }
 
     ctx.save();
     ctx.translate(view.offsetX, view.offsetY);

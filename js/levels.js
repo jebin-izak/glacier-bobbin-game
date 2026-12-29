@@ -23,6 +23,7 @@ window.GlacierLevels = [
     hint: "A/D move • Space jump • Push crate onto plate • E or Click piton to latch bobbin",
     world: { width: 1280, height: 760 },
     maxCordLength: 480,
+    wind: { baseDir: -1, maxForce: 0.36, gustPeriod: 9.5 },
     spawn: { x: 120, y: 474 },
     goal: { x: 1090, y: 462, radius: 34 },
     platforms: [
@@ -91,6 +92,7 @@ window.GlacierLevels = [
     hint: "Push crate onto plate (or flip lever with E) • W/S wind bobbin cord under the arch",
     world: { width: 1360, height: 820 },
     maxCordLength: 500,
+    wind: { baseDir: 0, maxForce: 0.52, gustPeriod: 8.2 },
     spawn: { x: 145, y: 254 },
     goal: { x: 1190, y: 382, radius: 34 },
     platforms: [
@@ -169,6 +171,7 @@ window.GlacierLevels = [
     hint: "Press E near piton to swing • Space to jump/release • Press E at the summit lever",
     world: { width: 1520, height: 820 },
     maxCordLength: 480,
+    wind: { baseDir: -1, maxForce: 0.68, gustPeriod: 7.5 },
     spawn: { x: 130, y: 454 },
     goal: { x: 1355, y: 422, radius: 34 },
     platforms: [
@@ -240,6 +243,7 @@ window.GlacierLevels = [
     hint: "Glide down the ice ramp • E/Click pitons to swing • Push crate onto plate or pull lever",
     world: { width: 1620, height: 860 },
     maxCordLength: 490,
+    wind: { baseDir: 1, maxForce: 0.86, gustPeriod: 6.8 },
     spawn: { x: 95, y: 205 },
     goal: { x: 1470, y: 312, radius: 34 },
     platforms: [

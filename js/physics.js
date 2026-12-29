@@ -74,8 +74,12 @@ window.GlacierPhysics = (function () {
       b.jumpBuffer = Math.max(0, b.jumpBuffer - dt);
     }
 
-    // 2. Gravity
+    // 2. Gravity + dynamic alpine wind push (strongest while airborne or swinging!)
     b.vy += GRAVITY * dt;
+    if (state.wind) {
+      const airFactor = b.grounded ? 0.14 : 1.0;
+      b.vx += state.wind.force * 155 * airFactor * dt;
+    }
 
     // 3. Horizontal movement / swing / winch
     const moveX = (input.right ? 1 : 0) - (input.left ? 1 : 0);
@@ -470,8 +474,9 @@ window.GlacierPhysics = (function () {
       for (let i = 1; i < b.scarf.length; i++) {
         const prev = b.scarf[i - 1];
         const curr = b.scarf[i];
-        // Gentle alpine breeze + slight droop
-        curr.x -= b.facing * 26 * dt;
+        // Gentle alpine breeze + slight droop on explorer scarf
+        const windPush = state.wind ? state.wind.force * 130 : -b.facing * 26;
+        curr.x += windPush * dt;
         curr.y += 20 * dt;
         const dx = curr.x - prev.x;
         const dy = curr.y - prev.y;
