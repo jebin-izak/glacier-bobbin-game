@@ -1,0 +1,524 @@
+// Main game controller for Glacier Bobbin (Phase 1)
+(function () {
+  const canvas = document.getElementById("game-canvas");
+  const ctx = canvas.getContext("2d");
+
+  // UI elements
+  const hud = document.getElementById("hud");
+  const hudLevel = document.getElementById("hud-level");
+  const hudTitle = document.getElementById("hud-title");
+  const hudCrystals = document.getElementById("hud-crystals");
+  const hudSpoolFill = document.getElementById("hud-spool-fill");
+  const hudSpoolText = document.getElementById("hud-spool-text");
+  const hintBar = document.getElementById("hint-bar");
+  const hintText = document.getElementById("hint-text");
+
+  const overlayTitle = document.getElementById("overlay-title");
+  const overlayLevels = document.getElementById("overlay-levels");
+  const overlayComplete = document.getElementById("overlay-complete");
+  const overlayAllComplete = document.getElementById("overlay-all-complete");
+  const levelGrid = document.getElementById("level-grid");
+
+  const btnPlay = document.getElementById("btn-play");
+  const btnLevels = document.getElementById("btn-levels");
+  const btnBackTitle = document.getElementById("btn-back-title");
+  const btnMute = document.getElementById("btn-mute");
+  const btnRestart = document.getElementById("btn-restart");
+  const btnMenu = document.getElementById("btn-menu");
+  const btnReplayLevel = document.getElementById("btn-replay-level");
+  const btnNextLevel = document.getElementById("btn-next-level");
+  const btnAllStages = document.getElementById("btn-all-stages");
+  const btnRestartAll = document.getElementById("btn-restart-all");
+
+  const completeTitle = document.getElementById("complete-title");
+  const completeCrystals = document.getElementById("complete-crystals");
+  const completeTime = document.getElementById("complete-time");
+  const completeLatches = document.getElementById("complete-latches");
+  const totalCrystalsText = document.getElementById("total-crystals-text");
+
+  const levels = window.GlacierLevels;
+  const physics = window.GlacierPhysics;
+  const renderer = window.GlacierRenderer;
+  const audio = window.GlacierAudio;
+
+  // Game state
+  let mode = "title"; // title | levels | playing | complete | all_complete
+  let currentLevelIdx = 0;
+  let state = null;
+  let bestCrystals = levels.map(() => 0);
+
+  const view = {
+    width: 1280,
+    height: 720,
+    dpr: 1,
+    scale: 1,
+    offsetX: 0,
+    offsetY: 0,
+    camX: 0,
+    camY: 0,
+    hoveredAnchor: -1,
+  };
+
+  const input = {
+    left: false,
+    right: false,
+    up: false,
+    down: false,
+    pointerX: 0,
+    pointerY: 0,
+    pointerWorldX: 0,
+    pointerWorldY: 0,
+  };
+
+  let lastTime = performance.now();
+  let accumulator = 0;
+  let globalTime = 0;
+  const FIXED_DT = 1 / 120;
+
+  function resize() {
+    view.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    view.width = window.innerWidth;
+    view.height = window.innerHeight;
+    canvas.width = Math.floor(view.width * view.dpr);
+    canvas.height = Math.floor(view.height * view.dpr);
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    if (state) updateCamera(1);
+  }
+
+  function buildState(levelIdx) {
+    const level = levels[levelIdx];
+    return {
+      level,
+      maxCordLength: level.maxCordLength,
+      elapsed: 0,
+      latches: 0,
+      particles: [],
+      crystals: level.crystals.map((c) => ({ x: c.x, y: c.y, collected: false })),
+      bobbin: {
+        x: level.spawn.x,
+        y: level.spawn.y,
+        vx: 0,
+        vy: 0,
+        radius: 20,
+        angle: 0,
+        angularVel: 0,
+        grounded: false,
+        groundSurface: null,
+        tether: null,
+        tension: 0,
+        cordRemaining: 1,
+        trail: [],
+        trailTimer: 0,
+      },
+    };
+  }
+
+  function spawnParticles(x, y, count, color, speedMin, speedMax, sizeMin, sizeMax) {
+    if (!state) return;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = speedMin + Math.random() * (speedMax - speedMin);
+      const life = 0.28 + Math.random() * 0.42;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 35,
+        size: sizeMin + Math.random() * (sizeMax - sizeMin),
+        color,
+        life,
+        maxLife: life,
+      });
+    }
+  }
+
+  function updateParticles(dt) {
+    if (!state) return;
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        state.particles.splice(i, 1);
+        continue;
+      }
+      p.vy += 320 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+  }
+
+  function updateCamera(smooth) {
+    if (!state) return;
+    const world = state.level.world;
+    // Scale so the whole stage fits generously while remaining crisp
+    const scaleX = view.width / (world.width * 0.96);
+    const scaleY = view.height / (world.height * 0.98);
+    const targetScale = Math.min(Math.max(Math.min(scaleX, scaleY), 0.52), 1.15);
+    view.scale += (targetScale - view.scale) * smooth;
+
+    const visibleW = view.width / view.scale;
+    const visibleH = view.height / view.scale;
+
+    let targetCamX = state.bobbin.x - visibleW / 2;
+    let targetCamY = state.bobbin.y - visibleH / 2;
+
+    if (visibleW >= world.width) {
+      targetCamX = (world.width - visibleW) / 2;
+    } else {
+      targetCamX = physics.clamp(targetCamX, 0, world.width - visibleW);
+    }
+
+    if (visibleH >= world.height) {
+      targetCamY = (world.height - visibleH) / 2;
+    } else {
+      targetCamY = physics.clamp(targetCamY, -40, world.height - visibleH);
+    }
+
+    view.camX += (targetCamX - view.camX) * smooth;
+    view.camY += (targetCamY - view.camY) * smooth;
+    view.offsetX = 0;
+    view.offsetY = 0;
+  }
+
+  function screenToWorld(sx, sy) {
+    return {
+      x: sx / view.scale + view.camX,
+      y: sy / view.scale + view.camY,
+    };
+  }
+
+  function syncOverlays() {
+    overlayTitle.classList.toggle("hidden", mode !== "title");
+    overlayLevels.classList.toggle("hidden", mode !== "levels");
+    overlayComplete.classList.toggle("hidden", mode !== "complete");
+    overlayAllComplete.classList.toggle("hidden", mode !== "all_complete");
+    hud.classList.toggle("hidden", mode !== "playing");
+    hintBar.classList.toggle("hidden", mode !== "playing");
+  }
+
+  function updateHud() {
+    if (!state) return;
+    hudLevel.textContent = `${currentLevelIdx + 1} / ${levels.length}`;
+    hudTitle.textContent = state.level.title;
+    hintText.textContent = state.level.hint;
+
+    const dots = hudCrystals.querySelectorAll(".crystal-dot");
+    state.crystals.forEach((c, idx) => {
+      if (dots[idx]) dots[idx].classList.toggle("collected", c.collected);
+    });
+
+    const pct = Math.round(state.bobbin.cordRemaining * 100);
+    hudSpoolFill.style.width = `${pct}%`;
+    hudSpoolText.textContent = `${pct}%`;
+  }
+
+  function startLevel(idx) {
+    currentLevelIdx = idx;
+    state = buildState(idx);
+    mode = "playing";
+    updateCamera(1);
+    updateHud();
+    syncOverlays();
+  }
+
+  function resetLevel(withEffect) {
+    if (withEffect && state) {
+      audio.playReset();
+      spawnParticles(state.bobbin.x, state.bobbin.y, 18, "#bae6fd", 60, 260, 2, 5);
+    }
+    state = buildState(currentLevelIdx);
+    updateHud();
+  }
+
+  function populateLevelGrid() {
+    levelGrid.innerHTML = "";
+    levels.forEach((lvl, idx) => {
+      const tile = document.createElement("button");
+      tile.className = "level-tile";
+      const earned = bestCrystals[idx] || 0;
+      let stars = "";
+      for (let i = 0; i < 3; i++) {
+        stars += `<span style="color:${
+          i < earned ? "#67e8f9" : "rgba(186,230,253,0.22)"
+        }">◆</span>`;
+      }
+      tile.innerHTML = `
+        <div class="level-tile-top">
+          <span class="level-num">STAGE ${lvl.id}</span>
+          <span>${stars}</span>
+        </div>
+        <div class="level-tile-name">${lvl.title}</div>
+        <div class="level-tile-desc">${lvl.subtitle}</div>
+      `;
+      tile.addEventListener("click", () => {
+        audio.unlock();
+        startLevel(idx);
+      });
+      levelGrid.appendChild(tile);
+    });
+  }
+
+  function toggleLatch(usePointer) {
+    if (mode !== "playing" || !state) return;
+    audio.unlock();
+    const b = state.bobbin;
+
+    if (b.tether) {
+      // If clicking directly on a DIFFERENT in-range anchor, swap seamlessly!
+      if (usePointer) {
+        const nextIdx = physics.findBestAnchor(state, input.pointerWorldX, input.pointerWorldY, true);
+        if (nextIdx !== -1 && nextIdx !== b.tether.anchorIndex) {
+          attachToAnchor(nextIdx);
+          return;
+        }
+      }
+      b.tether = null;
+      audio.playRelease();
+      spawnParticles(b.x, b.y, 6, "#fde68a", 30, 110, 2, 3.5);
+      return;
+    }
+
+    const idx = physics.findBestAnchor(state, input.pointerWorldX, input.pointerWorldY, usePointer);
+    if (idx !== -1) {
+      attachToAnchor(idx);
+    } else if (usePointer) {
+      // Forgiving fallback: if click didn't land right on a piton, latch nearest in-range
+      const fallbackIdx = physics.findBestAnchor(state, b.x, b.y, false);
+      if (fallbackIdx !== -1) attachToAnchor(fallbackIdx);
+    }
+  }
+
+  function attachToAnchor(anchorIdx) {
+    const b = state.bobbin;
+    const anchor = state.level.anchors[anchorIdx];
+    const d = physics.dist(b.x, b.y, anchor.x, anchor.y);
+    b.tether = {
+      anchorIndex: anchorIdx,
+      length: Math.max(physics.MIN_ROPE_LENGTH, Math.min(d, state.maxCordLength)),
+    };
+    state.latches += 1;
+    audio.playLatch();
+    spawnParticles(anchor.x, anchor.y, 12, "#fde68a", 50, 170, 2, 4);
+  }
+
+  const callbacks = {
+    onWinch(windingIn) {
+      audio.playWinchTick(windingIn);
+    },
+    onBump(intensity, surface, x, y) {
+      audio.playBump(intensity, surface);
+      const color = surface === "snow" ? "#f0f9ff" : surface === "ice" ? "#7dd3fc" : "#94a3b8";
+      spawnParticles(x, y, 5, color, 25, Math.min(180, intensity * 0.45), 1.8, 3.6);
+    },
+    onCrystal(c, index) {
+      audio.playCrystal(index);
+      spawnParticles(c.x, c.y, 16, "#67e8f9", 70, 230, 2, 5);
+      updateHud();
+    },
+    onHazard() {
+      resetLevel(true);
+    },
+    onGoal() {
+      if (mode !== "playing") return;
+      audio.playBeacon();
+      const g = state.level.goal;
+      spawnParticles(g.x, g.y, 34, "#fde68a", 90, 320, 2.5, 6);
+
+      const collectedCount = state.crystals.filter((c) => c.collected).length;
+      if (collectedCount > bestCrystals[currentLevelIdx]) {
+        bestCrystals[currentLevelIdx] = collectedCount;
+      }
+
+      if (currentLevelIdx === levels.length - 1) {
+        const total = bestCrystals.reduce((acc, v) => acc + v, 0);
+        totalCrystalsText.textContent = `${total} / ${levels.length * 3}`;
+        mode = "all_complete";
+      } else {
+        completeTitle.textContent = `${state.level.title} Cleared`;
+        completeCrystals.innerHTML = [0, 1, 2]
+          .map(
+            (i) =>
+              `<span style="color:${
+                i < collectedCount ? "#67e8f9" : "rgba(186,230,253,0.22)"
+              };text-shadow:${i < collectedCount ? "0 0 14px rgba(103,232,249,0.85)" : "none"}">◆</span>`
+          )
+          .join("");
+        completeTime.textContent = `${state.elapsed.toFixed(1)}s`;
+        completeLatches.textContent = `${state.latches}`;
+        mode = "complete";
+      }
+      syncOverlays();
+    },
+  };
+
+  // Event listeners
+  window.addEventListener("resize", resize);
+
+  window.addEventListener("keydown", (e) => {
+    const code = e.code;
+    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(code)) {
+      e.preventDefault();
+    }
+
+    if (code === "KeyM") {
+      const m = audio.toggleMute();
+      btnMute.textContent = m ? "🔇" : "🔊";
+      return;
+    }
+
+    if (code === "Escape") {
+      if (mode === "playing") {
+        populateLevelGrid();
+        mode = "levels";
+        syncOverlays();
+      } else if (mode === "levels") {
+        mode = "title";
+        syncOverlays();
+      }
+      return;
+    }
+
+    if (mode !== "playing") {
+      if (code === "Enter" && mode === "title") {
+        audio.unlock();
+        startLevel(0);
+      } else if (code === "Enter" && mode === "complete") {
+        startLevel(currentLevelIdx + 1);
+      }
+      return;
+    }
+
+    if (code === "KeyA" || code === "ArrowLeft") input.left = true;
+    if (code === "KeyD" || code === "ArrowRight") input.right = true;
+    if (code === "KeyW" || code === "ArrowUp") input.up = true;
+    if (code === "KeyS" || code === "ArrowDown") input.down = true;
+
+    if ((code === "Space" || code === "KeyE") && !e.repeat) {
+      toggleLatch(false);
+    }
+    if (code === "KeyR" && !e.repeat) {
+      resetLevel(false);
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    const code = e.code;
+    if (code === "KeyA" || code === "ArrowLeft") input.left = false;
+    if (code === "KeyD" || code === "ArrowRight") input.right = false;
+    if (code === "KeyW" || code === "ArrowUp") input.up = false;
+    if (code === "KeyS" || code === "ArrowDown") input.down = false;
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    input.pointerX = e.clientX - rect.left;
+    input.pointerY = e.clientY - rect.top;
+    const w = screenToWorld(input.pointerX, input.pointerY);
+    input.pointerWorldX = w.x;
+    input.pointerWorldY = w.y;
+    if (state && mode === "playing") {
+      view.hoveredAnchor = physics.findBestAnchor(state, w.x, w.y, true);
+    } else {
+      view.hoveredAnchor = -1;
+    }
+  });
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (mode !== "playing") return;
+    const rect = canvas.getBoundingClientRect();
+    input.pointerX = e.clientX - rect.left;
+    input.pointerY = e.clientY - rect.top;
+    const w = screenToWorld(input.pointerX, input.pointerY);
+    input.pointerWorldX = w.x;
+    input.pointerWorldY = w.y;
+    toggleLatch(true);
+  });
+
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      if (mode !== "playing" || !state || !state.bobbin.tether) return;
+      e.preventDefault();
+      const b = state.bobbin;
+      const anchor = state.level.anchors[b.tether.anchorIndex];
+      const maxLen = Math.min(anchor.range, state.maxCordLength);
+      const step = e.deltaY > 0 ? 22 : -22;
+      b.tether.length = physics.clamp(
+        b.tether.length + step,
+        physics.MIN_ROPE_LENGTH,
+        maxLen
+      );
+      audio.playWinchTick(step < 0);
+    },
+    { passive: false }
+  );
+
+  // Buttons
+  btnPlay.addEventListener("click", () => {
+    audio.unlock();
+    startLevel(0);
+  });
+  btnLevels.addEventListener("click", () => {
+    audio.unlock();
+    populateLevelGrid();
+    mode = "levels";
+    syncOverlays();
+  });
+  btnBackTitle.addEventListener("click", () => {
+    mode = "title";
+    syncOverlays();
+  });
+  btnMute.addEventListener("click", () => {
+    const m = audio.toggleMute();
+    btnMute.textContent = m ? "🔇" : "🔊";
+  });
+  btnRestart.addEventListener("click", () => resetLevel(false));
+  btnMenu.addEventListener("click", () => {
+    populateLevelGrid();
+    mode = "levels";
+    syncOverlays();
+  });
+  btnReplayLevel.addEventListener("click", () => startLevel(currentLevelIdx));
+  btnNextLevel.addEventListener("click", () => startLevel(currentLevelIdx + 1));
+  btnAllStages.addEventListener("click", () => {
+    populateLevelGrid();
+    mode = "levels";
+    syncOverlays();
+  });
+  btnRestartAll.addEventListener("click", () => startLevel(0));
+
+  // Main animation loop
+  function frame(now) {
+    const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    globalTime += rawDt;
+
+    if (mode === "playing" && state) {
+      accumulator += rawDt;
+      while (accumulator >= FIXED_DT) {
+        physics.stepBobbin(state, input, FIXED_DT, callbacks);
+        state.elapsed += FIXED_DT;
+        accumulator -= FIXED_DT;
+      }
+      updateParticles(rawDt);
+      updateCamera(Math.min(1, rawDt * 6));
+      updateHud();
+    } else if (state) {
+      // Gentle idle animation behind overlays
+      updateParticles(rawDt);
+      updateCamera(Math.min(1, rawDt * 3));
+    }
+
+    if (state) {
+      renderer.render(ctx, view.width, view.height, state, view, globalTime, rawDt);
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  // Boot with Stage 1 rendered atmospherically behind the Title Card
+  state = buildState(0);
+  resize();
+  syncOverlays();
+  requestAnimationFrame(frame);
+})();

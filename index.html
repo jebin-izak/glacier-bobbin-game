@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Glacier Bobbin — 2D Physics Puzzle</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas" aria-label="Glacier Bobbin 2D physics puzzle canvas"></canvas>
+
+    <!-- In-game minimal HUD -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-left">
+        <div class="hud-badge">
+          <span class="hud-label">STAGE</span>
+          <span id="hud-level" class="hud-value">1 / 4</span>
+        </div>
+        <div class="hud-badge level-title-badge">
+          <span id="hud-title" class="hud-value">First Tether</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div class="hud-badge crystals-badge" title="Frost Crystals Collected">
+          <span id="hud-crystals" class="crystal-icons">
+            <span class="crystal-dot">◆</span>
+            <span class="crystal-dot">◆</span>
+            <span class="crystal-dot">◆</span>
+          </span>
+        </div>
+        <div class="hud-badge spool-badge" title="Cord Remaining on Bobbin">
+          <span class="hud-label">CORD</span>
+          <div class="spool-bar">
+            <div id="hud-spool-fill" class="spool-fill"></div>
+          </div>
+          <span id="hud-spool-text" class="hud-mini">100%</span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button id="btn-mute" class="icon-btn" title="Toggle Audio (M)" aria-label="Toggle Audio">🔊</button>
+        <button id="btn-restart" class="icon-btn" title="Reset Stage (R)" aria-label="Reset Stage">↺</button>
+        <button id="btn-menu" class="icon-btn" title="Stages (Esc)" aria-label="Stages Menu">☰</button>
+      </div>
+    </div>
+
+    <!-- Subtle contextual hint bar at bottom -->
+    <div id="hint-bar" class="hint-bar hidden">
+      <span id="hint-text">Click a piton or press Space to latch • A/D swing • W/S wind</span>
+    </div>
+
+    <!-- Title / Intro Overlay -->
+    <div id="overlay-title" class="overlay">
+      <div class="glass-card title-card">
+        <div class="phase-pill">PHASE 1 • ALPS EDITION</div>
+        <h1 class="game-title">GLACIER <span>BOBBIN</span></h1>
+        <p class="game-subtitle">
+          A 2D physics puzzle set high in the frozen peaks. Latch onto iron pitons,
+          wind and unwind your braided cord, and swing the weighted alpine bobbin
+          into the hearth beacons.
+        </p>
+
+        <div class="mechanism-strip">
+          <div class="mech-item">
+            <span class="mech-key">Click / Space</span>
+            <span class="mech-desc">Latch &amp; Release</span>
+          </div>
+          <div class="mech-item">
+            <span class="mech-key">W / S</span>
+            <span class="mech-desc">Wind / Unwind</span>
+          </div>
+          <div class="mech-item">
+            <span class="mech-key">A / D</span>
+            <span class="mech-desc">Swing / Roll</span>
+          </div>
+          <div class="mech-item">
+            <span class="mech-key">R</span>
+            <span class="mech-desc">Reset Stage</span>
+          </div>
+        </div>
+
+        <div class="card-actions">
+          <button id="btn-play" class="btn btn-primary">Begin Ascent</button>
+          <button id="btn-levels" class="btn btn-secondary">Select Stage</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stage Select Overlay -->
+    <div id="overlay-levels" class="overlay hidden">
+      <div class="glass-card levels-card">
+        <h2 class="overlay-heading">Alpine Stages</h2>
+        <div id="level-grid" class="level-grid"></div>
+        <div class="card-actions">
+          <button id="btn-back-title" class="btn btn-secondary">Back</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Complete Overlay -->
+    <div id="overlay-complete" class="overlay hidden">
+      <div class="glass-card complete-card">
+        <div class="phase-pill beacon-pill">BEACON LIT</div>
+        <h2 id="complete-title" class="overlay-heading">First Tether Cleared</h2>
+        <div id="complete-crystals" class="complete-crystals"></div>
+        <div class="complete-stats">
+          <div class="stat-box">
+            <span class="stat-label">TIME</span>
+            <span id="complete-time" class="stat-value">0.0s</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">LATCHES</span>
+            <span id="complete-latches" class="stat-value">0</span>
+          </div>
+        </div>
+        <div class="card-actions">
+          <button id="btn-replay-level" class="btn btn-secondary">Replay</button>
+          <button id="btn-next-level" class="btn btn-primary">Next Stage</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- All Stages Complete Overlay -->
+    <div id="overlay-all-complete" class="overlay hidden">
+      <div class="glass-card complete-card">
+        <div class="phase-pill beacon-pill">PHASE 1 COMPLETE</div>
+        <h2 class="overlay-heading">Summit Reached!</h2>
+        <p class="game-subtitle">
+          Every hearth beacon in the glacier valley glows warm once more.
+          You collected <strong id="total-crystals-text">0 / 12</strong> frost crystals.
+        </p>
+        <div class="card-actions">
+          <button id="btn-all-stages" class="btn btn-secondary">Stage Select</button>
+          <button id="btn-restart-all" class="btn btn-primary">Play Again</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/audio.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
