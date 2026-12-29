@@ -134,6 +134,24 @@
 
   function updateParticles(dt) {
     if (!state) return;
+
+    // Kick up soft snow spray on snow paths or sparkling frost chips on slick ice
+    const b = state.bobbin;
+    if (b.grounded && Math.abs(b.vx) > 95 && Math.random() < 0.45) {
+      const col = b.groundSurface === "ice" ? "#bae6fd" : "#f0f9ff";
+      const sp = Math.min(90, Math.abs(b.vx) * 0.28);
+      state.particles.push({
+        x: b.x - Math.sign(b.vx) * (b.radius * 0.55),
+        y: b.y + b.radius - 2,
+        vx: -Math.sign(b.vx) * (20 + Math.random() * sp),
+        vy: -25 - Math.random() * 48,
+        size: 1.6 + Math.random() * 2.4,
+        color: col,
+        life: 0.26 + Math.random() * 0.22,
+        maxLife: 0.48,
+      });
+    }
+
     for (let i = state.particles.length - 1; i >= 0; i--) {
       const p = state.particles[i];
       p.life -= dt;
