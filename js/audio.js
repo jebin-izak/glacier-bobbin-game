@@ -192,6 +192,54 @@ window.GlacierAudio = (function () {
     osc.stop(now + 0.25);
   }
 
+  // Plucked string tone scaled by thread tension (0 slack -> 1 tight)
+  function playThreadPluck(tension) {
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime;
+    const t = Math.max(0, Math.min(1, tension || 0.5));
+    const freq = 220 + t * 440; // rises crisply as thread winds taut
+
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.96, now + 0.24);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.13, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+
+    osc.connect(gain);
+    gain.connect(c.destination);
+    osc.start(now);
+    osc.stop(now + 0.36);
+  }
+
+  // Shimmering arpeggio when a bobbin thread pattern is completed!
+  function playPatternComplete() {
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime;
+    const notes = [587.33, 739.99, 880, 1174.66, 1479.98];
+    notes.forEach((f, i) => {
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      const start = now + i * 0.065;
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(f, start);
+
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.11, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.55);
+
+      osc.connect(gain);
+      gain.connect(c.destination);
+      osc.start(start);
+      osc.stop(start + 0.6);
+    });
+  }
+
   return {
     unlock: ensureContext,
     setMuted,
@@ -204,5 +252,7 @@ window.GlacierAudio = (function () {
     playCrystal,
     playBeacon,
     playReset,
+    playThreadPluck,
+    playPatternComplete,
   };
 })();

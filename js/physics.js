@@ -358,6 +358,9 @@ window.GlacierPhysics = (function () {
       for (let j = 0; j < state.levers.length; j++) {
         if (state.levers[j].gateId === g.id && state.levers[j].on) shouldOpen = true;
       }
+      if (state.pattern && state.pattern.complete && state.pattern.gateId === g.id) {
+        shouldOpen = true;
+      }
       const target = shouldOpen ? 1 : 0;
       const prev = g.openAmount;
       g.openAmount += (target - g.openAmount) * Math.min(1, dt * 4.5);

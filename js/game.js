@@ -39,6 +39,7 @@
 
   const levels = window.GlacierLevels;
   const physics = window.GlacierPhysics;
+  const bobbinSys = window.GlacierBobbinSystem;
   const renderer = window.GlacierRenderer;
   const audio = window.GlacierAudio;
 
@@ -59,6 +60,7 @@
     camY: 0,
     hoveredAnchor: -1,
     selectedObject: null,
+    pointerWorld: null,
   };
 
   let selectedObjectKey = null; // e.g. "anchor:0", "lever:0", "crate:0"
@@ -98,6 +100,7 @@
       elapsed: 0,
       latches: 0,
       particles: [],
+      pattern: bobbinSys.initPatternState(level),
       crystals: level.crystals.map((c) => ({ x: c.x, y: c.y, collected: false })),
       crates: (level.crates || []).map((c) => ({
         x: c.x,
@@ -440,11 +443,50 @@
     }
   }
 
+  const patternCallbacks = {
+    onPegStart(peg) {
+      audio.playWinchTick(true);
+      spawnParticles(peg.x, peg.y, 6, "#fde68a", 30, 90, 1.5, 3);
+    },
+    onThreadAdded(th, na, nb) {
+      audio.playThreadPluck(th.tension);
+      spawnParticles((na.x + nb.x) / 2, (na.y + nb.y) / 2, 8, "#7dd3fc", 30, 110, 1.5, 3);
+    },
+    onPluck(tension) {
+      audio.playThreadPluck(tension);
+    },
+    onUndo() {
+      audio.playRelease();
+    },
+    onComplete(pat) {
+      audio.playPatternComplete();
+      pat.nodes.forEach((n) => spawnParticles(n.x, n.y, 12, "#fde68a", 50, 180, 2, 4.5));
+    },
+  };
+
   function interactOrLatch(usePointer) {
     if (mode !== "playing" || !state) return;
     audio.unlock();
 
     if (usePointer) {
+      // Phase 5: Clicking a brass spool peg weaves/chains tensioned threads!
+      if (state.pattern) {
+        const pegIdx = bobbinSys.findPegAtPoint(state.pattern, input.pointerWorldX, input.pointerWorldY, 28);
+        if (pegIdx !== -1) {
+          bobbinSys.clickPeg(state.pattern, pegIdx, patternCallbacks);
+          updateHud();
+          return;
+        }
+        // Clicking an existing woven thread selects it for tension tuning
+        const thIdx = bobbinSys.findThreadAtPoint(state.pattern, input.pointerWorldX, input.pointerWorldY, 18);
+        if (thIdx !== -1) {
+          state.pattern.selectedThread = thIdx;
+          state.pattern.activePeg = -1;
+          audio.playThreadPluck(state.pattern.threads[thIdx].tension);
+          return;
+        }
+      }
+
       const picked = physics.findObjectAtPoint(state, input.pointerWorldX, input.pointerWorldY);
       if (picked) {
         selectedObjectKey = `${picked.type}:${picked.index}`;
@@ -603,6 +645,12 @@
     if (code === "KeyE" && !e.repeat) {
       interactOrLatch(false);
     }
+    if (code === "KeyZ" || code === "Backspace") {
+      if (state && state.pattern && !e.repeat) {
+        bobbinSys.undoLastThread(state.pattern, patternCallbacks);
+        return;
+      }
+    }
     if (code === "KeyR" && !e.repeat) {
       resetLevel(false);
     }
@@ -623,10 +671,16 @@
     const w = screenToWorld(input.pointerX, input.pointerY);
     input.pointerWorldX = w.x;
     input.pointerWorldY = w.y;
+    view.pointerWorld = w;
     if (state && mode === "playing") {
       view.hoveredAnchor = physics.findBestAnchor(state, w.x, w.y, true);
-      const hoveredObj = physics.findObjectAtPoint(state, w.x, w.y);
-      if (hoveredObj) {
+      const pegHover = state.pattern
+        ? bobbinSys.findPegAtPoint(state.pattern, w.x, w.y, 26)
+        : -1;
+      const hoveredObj = pegHover === -1 ? physics.findObjectAtPoint(state, w.x, w.y) : null;
+      if (pegHover !== -1) {
+        canvas.style.cursor = "pointer";
+      } else if (hoveredObj) {
         selectedObjectKey = `${hoveredObj.type}:${hoveredObj.index}`;
         view.selectedObject = hoveredObj;
         canvas.style.cursor = hoveredObj.inRange ? "pointer" : "crosshair";
@@ -640,7 +694,16 @@
 
   canvas.addEventListener("contextmenu", (e) => {
     e.preventDefault();
-    if (mode === "playing") releaseAllTethers();
+    if (mode !== "playing" || !state) return;
+    if (state.pattern && state.pattern.activePeg !== -1) {
+      state.pattern.activePeg = -1;
+      return;
+    }
+    if (state.bobbin.tether || state.bobbin.crateTether) {
+      releaseAllTethers();
+    } else if (state.pattern) {
+      bobbinSys.undoLastThread(state.pattern, patternCallbacks);
+    }
   });
 
   canvas.addEventListener("pointerdown", (e) => {
@@ -679,6 +742,10 @@
         const step = e.deltaY > 0 ? 20 : -20;
         b.crateTether.length = physics.clamp(b.crateTether.length + step, 48, 340);
         audio.playWinchTick(step < 0);
+      } else if (state.pattern && state.pattern.threads.length > 0) {
+        e.preventDefault();
+        const delta = e.deltaY > 0 ? -0.06 : 0.06;
+        bobbinSys.adjustTension(state.pattern, delta, patternCallbacks);
       }
     },
     { passive: false }
@@ -731,6 +798,19 @@
         state.elapsed += FIXED_DT;
         accumulator -= FIXED_DT;
       }
+      // Keyboard W/S tunes active bobbin thread tension smoothly when not tethered
+      if (
+        state.pattern &&
+        state.pattern.threads.length > 0 &&
+        !state.bobbin.tether &&
+        !state.bobbin.crateTether
+      ) {
+        const tDir = (input.up ? 1 : 0) - (input.down ? 1 : 0);
+        if (tDir !== 0) {
+          bobbinSys.adjustTension(state.pattern, tDir * rawDt * 0.85, patternCallbacks);
+        }
+      }
+      bobbinSys.update(state.pattern, rawDt);
       updateParticles(rawDt);
       updateCamera(Math.min(1, rawDt * 6));
       updateHud();

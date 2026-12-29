@@ -56,6 +56,20 @@ window.GlacierLevels = [
     gates: [
       { id: "g1", x: 1018, y: 396, w: 20, h: 104 },
     ],
+    pattern: {
+      name: "Alpine Triangle",
+      gateId: "g1",
+      nodes: [
+        { x: 140, y: 380 },
+        { x: 280, y: 380 },
+        { x: 210, y: 295 },
+      ],
+      edges: [
+        [0, 1],
+        [1, 2],
+        [2, 0],
+      ],
+    },
     anchors: [
       { x: 590, y: 210, range: 470, label: "Piton" },
     ],
@@ -107,6 +121,22 @@ window.GlacierLevels = [
     gates: [
       { id: "g2", x: 1126, y: 316, w: 20, h: 104 },
     ],
+    pattern: {
+      name: "Frost Diamond",
+      gateId: "g2",
+      nodes: [
+        { x: 660, y: 470 },
+        { x: 750, y: 545 },
+        { x: 660, y: 615 },
+        { x: 570, y: 545 },
+      ],
+      edges: [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 0],
+      ],
+    },
     anchors: [
       { x: 465, y: 185, range: 440 },
       { x: 890, y: 250, range: 480 },
@@ -160,6 +190,20 @@ window.GlacierLevels = [
     gates: [
       { id: "g3", x: 1286, y: 356, w: 20, h: 104 },
     ],
+    pattern: {
+      name: "Summit Peak",
+      gateId: "g3",
+      nodes: [
+        { x: 1165, y: 390 },
+        { x: 1225, y: 295 },
+        { x: 1295, y: 390 },
+      ],
+      edges: [
+        [0, 1],
+        [1, 2],
+        [0, 2],
+      ],
+    },
     anchors: [
       { x: 460, y: 205, range: 450 },
       { x: 955, y: 195, range: 450 },
@@ -224,6 +268,22 @@ window.GlacierLevels = [
     gates: [
       { id: "g4", x: 1408, y: 246, w: 20, h: 104 },
     ],
+    pattern: {
+      name: "Glacier Hourglass",
+      gateId: "g4",
+      nodes: [
+        { x: 1280, y: 215 },
+        { x: 1380, y: 215 },
+        { x: 1280, y: 300 },
+        { x: 1380, y: 300 },
+      ],
+      edges: [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 0],
+      ],
+    },
     anchors: [
       { x: 645, y: 210, range: 460 },
       { x: 1085, y: 165, range: 470 },

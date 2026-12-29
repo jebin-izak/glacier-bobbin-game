@@ -1212,6 +1212,11 @@ window.GlacierRenderer = (function () {
       }
     }
 
+    // Phase 5: Main Glacier Bobbin tensioned thread puzzle pattern
+    if (state.pattern && window.GlacierBobbinSystem) {
+      window.GlacierBobbinSystem.drawPattern(ctx, state.pattern, view.pointerWorld, time);
+    }
+
     // Ice platforms & snow-covered cliffs
     for (let i = 0; i < state.level.platforms.length; i++) {
       drawPlatform(ctx, state.level.platforms[i], time);
