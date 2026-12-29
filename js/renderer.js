@@ -1222,6 +1222,11 @@ window.GlacierRenderer = (function () {
       drawPlatform(ctx, state.level.platforms[i], time);
     }
 
+    // Phase 6: Walkable thread bridges spanning dangerous crevasses
+    if (state.bridges && window.GlacierBridges) {
+      window.GlacierBridges.drawBridges(ctx, state.bridges, view.pointerWorld, time);
+    }
+
     // Frozen waterfalls / glacier ice veins over cliff faces
     if (state.level.waterfalls) {
       for (let i = 0; i < state.level.waterfalls.length; i++) {

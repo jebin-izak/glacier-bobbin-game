@@ -40,6 +40,7 @@
   const levels = window.GlacierLevels;
   const physics = window.GlacierPhysics;
   const bobbinSys = window.GlacierBobbinSystem;
+  const bridgeSys = window.GlacierBridges;
   const renderer = window.GlacierRenderer;
   const audio = window.GlacierAudio;
 
@@ -101,6 +102,7 @@
       latches: 0,
       particles: [],
       pattern: bobbinSys.initPatternState(level),
+      bridges: bridgeSys.initBridgeState(level),
       crystals: level.crystals.map((c) => ({ x: c.x, y: c.y, collected: false })),
       crates: (level.crates || []).map((c) => ({
         x: c.x,
@@ -464,11 +466,49 @@
     },
   };
 
+  const bridgeCallbacks = {
+    onStart(blk) {
+      audio.playWinchTick(true);
+      spawnParticles(blk.x, blk.y, 7, "#fbbf24", 35, 100, 1.8, 3.2);
+    },
+    onSelect(sp) {
+      audio.playThreadPluck(sp.tension);
+    },
+    onBuilt(sp, ba, bb) {
+      audio.playThreadPluck(sp.tension);
+      spawnParticles((ba.x + bb.x) / 2, (ba.y + bb.y) / 2, 14, "#fbbf24", 45, 150, 2, 4);
+    },
+    onTune(t) {
+      audio.playThreadPluck(t);
+    },
+    onRemove() {
+      audio.playRelease();
+    },
+  };
+
   function interactOrLatch(usePointer) {
     if (mode !== "playing" || !state) return;
     audio.unlock();
 
     if (usePointer) {
+      // Phase 6: Clicking a mooring block builds/connects a walkable thread bridge!
+      if (state.bridges) {
+        const blkIdx = bridgeSys.findBlockAtPoint(state.bridges, input.pointerWorldX, input.pointerWorldY, 30);
+        if (blkIdx !== -1) {
+          bridgeSys.clickBlock(state.bridges, blkIdx, bridgeCallbacks);
+          if (state.pattern) state.pattern.activePeg = -1;
+          updateHud();
+          return;
+        }
+        const spIdx = bridgeSys.findSpanAtPoint(state.bridges, input.pointerWorldX, input.pointerWorldY, 18);
+        if (spIdx !== -1) {
+          state.bridges.selectedSpan = spIdx;
+          if (state.pattern) state.pattern.selectedThread = -1;
+          audio.playThreadPluck(state.bridges.spans[spIdx].tension);
+          return;
+        }
+      }
+
       // Phase 5: Clicking a brass spool peg weaves/chains tensioned threads!
       if (state.pattern) {
         const pegIdx = bobbinSys.findPegAtPoint(state.pattern, input.pointerWorldX, input.pointerWorldY, 28);
@@ -645,6 +685,12 @@
     if (code === "KeyE" && !e.repeat) {
       interactOrLatch(false);
     }
+    if (code === "KeyX" && !e.repeat) {
+      if (state && state.bridges && state.bridges.spans.length > 0) {
+        bridgeSys.removeSpan(state.bridges, state.bridges.selectedSpan, bridgeCallbacks);
+        return;
+      }
+    }
     if (code === "KeyZ" || code === "Backspace") {
       if (state && state.pattern && !e.repeat) {
         bobbinSys.undoLastThread(state.pattern, patternCallbacks);
@@ -674,11 +720,18 @@
     view.pointerWorld = w;
     if (state && mode === "playing") {
       view.hoveredAnchor = physics.findBestAnchor(state, w.x, w.y, true);
-      const pegHover = state.pattern
-        ? bobbinSys.findPegAtPoint(state.pattern, w.x, w.y, 26)
+      const blkHover = state.bridges
+        ? bridgeSys.findBlockAtPoint(state.bridges, w.x, w.y, 28)
         : -1;
-      const hoveredObj = pegHover === -1 ? physics.findObjectAtPoint(state, w.x, w.y) : null;
-      if (pegHover !== -1) {
+      const pegHover =
+        blkHover === -1 && state.pattern
+          ? bobbinSys.findPegAtPoint(state.pattern, w.x, w.y, 26)
+          : -1;
+      const hoveredObj =
+        blkHover === -1 && pegHover === -1
+          ? physics.findObjectAtPoint(state, w.x, w.y)
+          : null;
+      if (blkHover !== -1 || pegHover !== -1) {
         canvas.style.cursor = "pointer";
       } else if (hoveredObj) {
         selectedObjectKey = `${hoveredObj.type}:${hoveredObj.index}`;
@@ -742,6 +795,10 @@
         const step = e.deltaY > 0 ? 20 : -20;
         b.crateTether.length = physics.clamp(b.crateTether.length + step, 48, 340);
         audio.playWinchTick(step < 0);
+      } else if (state.bridges && state.bridges.selectedSpan >= 0 && state.bridges.spans.length > 0) {
+        e.preventDefault();
+        const delta = e.deltaY > 0 ? -0.06 : 0.06;
+        bridgeSys.adjustSpanTension(state.bridges, delta, bridgeCallbacks);
       } else if (state.pattern && state.pattern.threads.length > 0) {
         e.preventDefault();
         const delta = e.deltaY > 0 ? -0.06 : 0.06;
@@ -798,19 +855,19 @@
         state.elapsed += FIXED_DT;
         accumulator -= FIXED_DT;
       }
-      // Keyboard W/S tunes active bobbin thread tension smoothly when not tethered
-      if (
-        state.pattern &&
-        state.pattern.threads.length > 0 &&
-        !state.bobbin.tether &&
-        !state.bobbin.crateTether
-      ) {
+      // Keyboard W/S tunes active bridge or bobbin thread tension smoothly when not tethered
+      if (!state.bobbin.tether && !state.bobbin.crateTether) {
         const tDir = (input.up ? 1 : 0) - (input.down ? 1 : 0);
         if (tDir !== 0) {
-          bobbinSys.adjustTension(state.pattern, tDir * rawDt * 0.85, patternCallbacks);
+          if (state.bridges && state.bridges.selectedSpan >= 0 && state.bridges.spans.length > 0) {
+            bridgeSys.adjustSpanTension(state.bridges, tDir * rawDt * 0.75, bridgeCallbacks);
+          } else if (state.pattern && state.pattern.threads.length > 0) {
+            bobbinSys.adjustTension(state.pattern, tDir * rawDt * 0.85, patternCallbacks);
+          }
         }
       }
       bobbinSys.update(state.pattern, rawDt);
+      bridgeSys.update(state.bridges, rawDt);
       updateParticles(rawDt);
       updateCamera(Math.min(1, rawDt * 6));
       updateHud();

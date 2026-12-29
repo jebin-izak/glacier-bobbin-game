@@ -192,6 +192,29 @@ window.GlacierPhysics = (function () {
       resolvePolygonCollision(b, level.platforms[i], callbacks);
     }
 
+    // 8b. Walkable thread bridges spanning dangerous crevasses!
+    if (state.bridges && window.GlacierBridges) {
+      const bs = state.bridges;
+      const footY = b.y + b.radius;
+      for (let i = 0; i < bs.spans.length; i++) {
+        const sp = bs.spans[i];
+        const by = window.GlacierBridges.bridgeYAtX(bs, sp, b.x);
+        if (by === null) continue;
+        // One-way walkable surface: land gently when falling onto or walking along bridge
+        if (b.vy >= -40 && footY >= by - 12 && footY <= by + 22) {
+          b.y = by - b.radius;
+          if (b.vy > 130 && callbacks && callbacks.onBump) {
+            callbacks.onBump(b.vy, "snow", b.x, by);
+          }
+          b.vy = 0;
+          b.grounded = true;
+          b.groundSurface = sp.tension >= 0.58 ? "snow" : "ice";
+          // Apply subtle live weight sag (more noticeable when bridge is slack!)
+          sp.loadTargetSag = Math.max(sp.loadTargetSag || 0, (1 - sp.tension) * 18 + 5);
+        }
+      }
+    }
+
     // 9. Collide player with closed/sliding Ice Gates
     for (let i = 0; i < state.gates.length; i++) {
       const g = state.gates[i];
@@ -213,6 +236,24 @@ window.GlacierPhysics = (function () {
       // Crate vs terrain platforms (axis-aligned top/side support)
       for (let j = 0; j < level.platforms.length; j++) {
         resolveCrateVsPlatform(c, level.platforms[j]);
+      }
+
+      // Crate can also ride & roll smoothly across strung thread bridges!
+      if (state.bridges && window.GlacierBridges) {
+        const bs = state.bridges;
+        const bottomY = c.y + c.h / 2;
+        for (let j = 0; j < bs.spans.length; j++) {
+          const sp = bs.spans[j];
+          const by = window.GlacierBridges.bridgeYAtX(bs, sp, c.x);
+          if (by === null) continue;
+          if (c.vy >= -20 && bottomY >= by - 10 && bottomY <= by + 20) {
+            c.y = by - c.h / 2;
+            c.vy = 0;
+            c.grounded = true;
+            c.surface = sp.tension >= 0.58 ? "snow" : "ice";
+            sp.loadTargetSag = Math.max(sp.loadTargetSag || 0, (1 - sp.tension) * 24 + 8);
+          }
+        }
       }
 
       // Crate vs closed gates
