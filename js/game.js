@@ -65,6 +65,10 @@
   };
 
   let selectedObjectKey = null; // e.g. "anchor:0", "lever:0", "crate:0"
+  let draggingBlockIdx = -1;
+  let dragStartScreenX = 0;
+  let dragStartScreenY = 0;
+  let dragMoved = false;
 
   const input = {
     left: false,
@@ -689,6 +693,35 @@
     if (code === "KeyE" && !e.repeat) {
       interactOrLatch(false);
     }
+    if (code === "BracketLeft" || code === "BracketRight") {
+      if (state && state.bridges && state.bridges.selectedBlock !== -1) {
+        const delta = code === "BracketLeft" ? -Math.PI / 4 : Math.PI / 4;
+        bridgeSys.rotateBlock(state.bridges, state.bridges.selectedBlock, delta);
+        audio.playWinchTick(code === "BracketRight");
+        return;
+      }
+    }
+    if (e.shiftKey && state && state.bridges && state.bridges.selectedBlock !== -1) {
+      const idx = state.bridges.selectedBlock;
+      const b = state.bridges.blocks[idx];
+      const nudge = 12;
+      if (code === "ArrowLeft") {
+        bridgeSys.moveBlock(state.bridges, idx, b.x - nudge, b.y, state.level.world);
+        return;
+      }
+      if (code === "ArrowRight") {
+        bridgeSys.moveBlock(state.bridges, idx, b.x + nudge, b.y, state.level.world);
+        return;
+      }
+      if (code === "ArrowUp") {
+        bridgeSys.moveBlock(state.bridges, idx, b.x, b.y - nudge, state.level.world);
+        return;
+      }
+      if (code === "ArrowDown") {
+        bridgeSys.moveBlock(state.bridges, idx, b.x, b.y + nudge, state.level.world);
+        return;
+      }
+    }
     if (code === "KeyX" && !e.repeat) {
       if (state && state.bridges && state.bridges.spans.length > 0) {
         bridgeSys.removeSpan(state.bridges, state.bridges.selectedSpan, bridgeCallbacks);
@@ -722,6 +755,18 @@
     input.pointerWorldX = w.x;
     input.pointerWorldY = w.y;
     view.pointerWorld = w;
+
+    // Smoothly drag-move a polarity bridge block across the puzzle area
+    if (draggingBlockIdx !== -1 && state && state.bridges) {
+      const moveDist = Math.hypot(input.pointerX - dragStartScreenX, input.pointerY - dragStartScreenY);
+      if (moveDist > 6) dragMoved = true;
+      if (dragMoved) {
+        bridgeSys.moveBlock(state.bridges, draggingBlockIdx, w.x, w.y, state.level.world);
+        canvas.style.cursor = "grabbing";
+        return;
+      }
+    }
+
     if (state && mode === "playing") {
       view.hoveredAnchor = physics.findBestAnchor(state, w.x, w.y, true);
       const blkHover = state.bridges
@@ -775,13 +820,49 @@
     const w = screenToWorld(input.pointerX, input.pointerY);
     input.pointerWorldX = w.x;
     input.pointerWorldY = w.y;
+
+    // Check if pressing down on a polarity bridge block (allows drag-to-move OR click-to-connect!)
+    if (state && state.bridges) {
+      const blkIdx = bridgeSys.findBlockAtPoint(state.bridges, w.x, w.y, 28);
+      if (blkIdx !== -1) {
+        draggingBlockIdx = blkIdx;
+        dragStartScreenX = input.pointerX;
+        dragStartScreenY = input.pointerY;
+        dragMoved = false;
+        state.bridges.selectedBlock = blkIdx;
+        audio.unlock();
+        return;
+      }
+    }
+
     interactOrLatch(true);
+  });
+
+  window.addEventListener("pointerup", () => {
+    if (draggingBlockIdx === -1) return;
+    const idx = draggingBlockIdx;
+    const wasDrag = dragMoved;
+    draggingBlockIdx = -1;
+    dragMoved = false;
+    canvas.style.cursor = "crosshair";
+    if (!wasDrag && state && state.bridges && mode === "playing") {
+      bridgeSys.clickBlock(state.bridges, idx, bridgeCallbacks);
+      if (state.pattern) state.pattern.activePeg = -1;
+      updateHud();
+    }
   });
 
   canvas.addEventListener(
     "wheel",
     (e) => {
       if (mode !== "playing" || !state) return;
+      if (e.shiftKey && state.bridges && state.bridges.selectedBlock !== -1) {
+        e.preventDefault();
+        const delta = e.deltaY > 0 ? Math.PI / 12 : -Math.PI / 12;
+        bridgeSys.rotateBlock(state.bridges, state.bridges.selectedBlock, delta);
+        audio.playWinchTick(e.deltaY < 0);
+        return;
+      }
       const b = state.bobbin;
       if (b.tether) {
         e.preventDefault();

@@ -1,21 +1,60 @@
-// Walkable Thread Bridge System — Phase 7: Opposite Polarity Pairing (+ / -)
+// Walkable Thread Bridge System — Phase 8: Select, Move, Rotate & Connect Polarity Blocks
 window.GlacierBridges = (function () {
   const MAX_SPAN = 640;
   const STABLE_TENSION = 0.58;
 
   function initBridgeState(level) {
-    const blocks = (level.bridgeBlocks || []).map((b, i) => ({
-      id: i,
-      x: b.x,
-      y: b.y,
-      polarity: b.polarity === "-" ? "-" : "+",
-    }));
+    const blocks = (level.bridgeBlocks || []).map((b, i) => {
+      // Auto-orient left-ish blocks right (0) and right-ish blocks left (PI) if unspecified
+      const defaultAngle = b.x < level.world.width * 0.5 ? 0 : Math.PI;
+      return {
+        id: i,
+        x: b.x,
+        y: b.y,
+        polarity: b.polarity === "-" ? "-" : "+",
+        angle: typeof b.angle === "number" ? b.angle : defaultAngle,
+      };
+    });
     return {
       blocks,
       spans: [], // { a, b, opposite, tension (0.2..1), loadSag, loadTargetSag, vibrate }
       activeBlock: -1,
+      selectedBlock: -1,
       selectedSpan: -1,
     };
+  }
+
+  function moveBlock(bs, idx, wx, wy, world) {
+    if (!bs || idx < 0 || idx >= bs.blocks.length) return false;
+    const b = bs.blocks[idx];
+    const maxW = world ? world.width - 24 : 2000;
+    const maxH = world ? world.height - 24 : 1200;
+    b.x = Math.max(24, Math.min(maxW, wx));
+    b.y = Math.max(24, Math.min(maxH, wy));
+    return true;
+  }
+
+  function rotateBlock(bs, idx, deltaRad) {
+    if (!bs || idx < 0 || idx >= bs.blocks.length) return false;
+    const b = bs.blocks[idx];
+    b.angle = (b.angle + deltaRad) % (Math.PI * 2);
+    if (b.angle < 0) b.angle += Math.PI * 2;
+    return true;
+  }
+
+  function angleDiff(a, b) {
+    let d = Math.abs(a - b) % (Math.PI * 2);
+    if (d > Math.PI) d = Math.PI * 2 - d;
+    return d;
+  }
+
+  function isSpanAligned(bs, sp) {
+    const ba = bs.blocks[sp.a];
+    const bb = bs.blocks[sp.b];
+    if (!ba || !bb || !sp.opposite) return false;
+    const dirAB = Math.atan2(bb.y - ba.y, bb.x - ba.x);
+    const dirBA = dirAB + Math.PI;
+    return angleDiff(ba.angle, dirAB) < 1.15 && angleDiff(bb.angle, dirBA) < 1.15;
   }
 
   function sameSpan(s, a, b) {
@@ -85,6 +124,7 @@ window.GlacierBridges = (function () {
 
   function clickBlock(bs, idx, callbacks) {
     if (!bs || idx < 0 || idx >= bs.blocks.length) return false;
+    bs.selectedBlock = idx;
     if (bs.activeBlock === -1) {
       bs.activeBlock = idx;
       bs.selectedSpan = -1;
@@ -348,27 +388,67 @@ window.GlacierBridges = (function () {
         ctx.setLineDash([]);
       }
 
-      // Mooring block body colored by polarity
-      ctx.fillStyle = isPos ? "#78350f" : "#0c4a6e";
-      ctx.strokeStyle = isMismatch ? "#f43f5e" : isPos ? "#fbbf24" : "#7dd3fc";
-      ctx.lineWidth = isActive || isCompatible ? 3 : 2.3;
+      // Mooring block body rotated cleanly around its center
+      const isSelectedBlk = i === bs.selectedBlock;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle || 0);
+
+      // Directional brass connector nozzle pointing along block's facing angle
+      ctx.fillStyle = isPos ? "#fbbf24" : "#38bdf8";
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.roundRect(b.x - 13, b.y - 13, 26, 26, 6);
+      ctx.moveTo(12, -5);
+      ctx.lineTo(20, 0);
+      ctx.lineTo(12, 5);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Snow dusting cap
-      ctx.fillStyle = "rgba(240, 249, 255, 0.82)";
+      // Main block body colored by polarity
+      ctx.fillStyle = isPos ? "#78350f" : "#0c4a6e";
+      ctx.strokeStyle = isMismatch
+        ? "#f43f5e"
+        : isSelectedBlk
+          ? "#ffffff"
+          : isPos
+            ? "#fbbf24"
+            : "#7dd3fc";
+      ctx.lineWidth = isActive || isCompatible || isSelectedBlk ? 3 : 2.3;
       ctx.beginPath();
-      ctx.roundRect(b.x - 11, b.y - 14, 22, 4.5, 2);
+      ctx.roundRect(-13, -13, 26, 26, 6);
       ctx.fill();
+      ctx.stroke();
 
-      // Crisp + or − polarity symbol
+      ctx.restore();
+
+      // Crisp upright + or − polarity symbol
       ctx.fillStyle = isPos ? "#fef08a" : "#e0f2fe";
       ctx.font = "900 17px Segoe UI, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(isPos ? "+" : "−", b.x, b.y + 1.5);
+      ctx.fillText(isPos ? "+" : "−", b.x, b.y + 1);
+
+      // Subtle floating transform tooltip under selected block
+      if (isSelectedBlk) {
+        const deg = Math.round(((b.angle || 0) * 180) / Math.PI);
+        const tip = `BLOCK ${b.polarity} (${deg}°) • DRAG: MOVE • [ ]: ROTATE`;
+        ctx.font = "700 10px Segoe UI, sans-serif";
+        const tw = ctx.measureText(tip).width + 16;
+        const ty = b.y + 30;
+        ctx.fillStyle = "rgba(7, 20, 38, 0.88)";
+        ctx.strokeStyle = isPos ? "rgba(251, 191, 36, 0.7)" : "rgba(125, 211, 252, 0.7)";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.roundRect(b.x - tw / 2, ty - 9, tw, 18, 999);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#f0f9ff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(tip, b.x, ty);
+      }
     }
 
     ctx.restore();
@@ -376,6 +456,9 @@ window.GlacierBridges = (function () {
 
   return {
     initBridgeState,
+    moveBlock,
+    rotateBlock,
+    isSpanAligned,
     bridgeYAtX,
     areOpposite,
     isSpanStable,
