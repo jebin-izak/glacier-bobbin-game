@@ -508,6 +508,21 @@ window.GlacierPhysics = (function () {
       }
     }
 
+    // 17b. Moving Frost Sentinel Obstacles (Phase 15)
+    if (state.obstacles) {
+      for (let i = 0; i < state.obstacles.length; i++) {
+        const ob = state.obstacles[i];
+        ob.t = (ob.t || 0) + dt * (ob.speed || 1.2);
+        const wave = 0.5 - 0.5 * Math.cos(ob.t);
+        ob.x = ob.ax + (ob.bx - ob.ax) * wave;
+        ob.y = ob.ay + (ob.by - ob.ay) * wave;
+        if (dist(b.x, b.y, ob.x, ob.y) < b.radius * 0.8 + (ob.radius || 18)) {
+          if (callbacks && callbacks.onHazard) callbacks.onHazard();
+          return;
+        }
+      }
+    }
+
     // 18. Deep crevasse fall
     if (b.y > level.world.height + 140) {
       if (callbacks && callbacks.onHazard) callbacks.onHazard();

@@ -622,6 +622,49 @@ window.GlacierRenderer = (function () {
     ctx.restore();
   }
 
+  function drawObstacle(ctx, ob, time) {
+    const r = ob.radius || 18;
+    ctx.save();
+    ctx.translate(ob.x, ob.y);
+
+    // Cold frost aura
+    const glow = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 1.65);
+    glow.addColorStop(0, "rgba(244, 63, 94, 0.32)");
+    glow.addColorStop(0.55, "rgba(56, 189, 248, 0.25)");
+    glow.addColorStop(1, "rgba(56, 189, 248, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.65, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating jagged frost-crystal obstacle
+    ctx.rotate(time * 2.2);
+    ctx.fillStyle = "#0284c7";
+    ctx.strokeStyle = "#f0f9ff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const spikes = 8;
+    for (let i = 0; i < spikes * 2; i++) {
+      const ang = (i * Math.PI) / spikes;
+      const rad = i % 2 === 0 ? r + 4 : r * 0.68;
+      const px = Math.cos(ang) * rad;
+      const py = Math.sin(ang) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing warning core
+    ctx.fillStyle = "#fb7185";
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   function drawGoalBeacon(ctx, goal, time) {
     const pulse = Math.sin(time * 3.5) * 0.14 + 0.86;
     ctx.save();
@@ -1264,6 +1307,13 @@ window.GlacierRenderer = (function () {
     // Spikes
     for (let i = 0; i < state.level.spikes.length; i++) {
       drawSpike(ctx, state.level.spikes[i]);
+    }
+
+    // Moving Frost Sentinel Obstacles
+    if (state.obstacles) {
+      for (let i = 0; i < state.obstacles.length; i++) {
+        drawObstacle(ctx, state.obstacles[i], time);
+      }
     }
 
     // Goal beacon

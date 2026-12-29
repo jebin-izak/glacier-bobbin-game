@@ -385,4 +385,77 @@ window.GlacierLevels = [
       { x: 890, y: 450, width: 30, height: 36, dir: "up" },
     ],
   },
+  {
+    id: 6,
+    title: "Frostbound Gauntlet",
+    subtitle: "Dodge patrolling frost sentinels and solve both bridges within a strict spool limit.",
+    hint: "Rotate misaligned blocks [ ] • Time crossings past sentinels • Strict spool capacity!",
+    world: { width: 1580, height: 840 },
+    maxCordLength: 480,
+    spoolBudget: 1260,
+    wind: { baseDir: -1, maxForce: 0.78, gustPeriod: 7.0 },
+    spawn: { x: 115, y: 454 },
+    goal: { x: 1470, y: 442, radius: 34 },
+    platforms: [
+      rectPlat(30, 480, 300, 380, "snow"),
+      rectPlat(670, 480, 150, 380, "ice"),
+      rectPlat(1160, 480, 390, 380, "snow"),
+    ],
+    crevasses: [
+      { x: 330, w: 340, topY: 500, bottomY: 940 },
+      { x: 820, w: 340, topY: 500, bottomY: 940 },
+    ],
+    waterfalls: [
+      { x: 90, y: 520, w: 24, h: 320 },
+      { x: 1230, y: 520, w: 26, h: 320 },
+    ],
+    props: [
+      { type: "pine", x: 75, y: 480, scale: 1.0 },
+      { type: "sign", x: 265, y: 480, dir: 1 },
+      { type: "flag", x: 1205, y: 480 },
+      { type: "pine", x: 1510, y: 480, scale: 1.1 },
+    ],
+    crates: [],
+    plates: [],
+    levers: [],
+    gates: [
+      { id: "g5", x: 1405, y: 376, w: 20, h: 104 },
+    ],
+    bridgeBlocks: [
+      { x: 310, y: 472, polarity: "+", angle: Math.PI },
+      { x: 690, y: 472, polarity: "-", angle: Math.PI },
+      { x: 800, y: 472, polarity: "+", angle: Math.PI },
+      { x: 1180, y: 472, polarity: "-", angle: Math.PI },
+    ],
+    pattern: {
+      name: "Glacier Spire",
+      gateId: "g5",
+      nodes: [
+        { x: 1245, y: 380 },
+        { x: 1315, y: 290 },
+        { x: 1385, y: 380 },
+      ],
+      edges: [
+        [0, 1],
+        [1, 2],
+        [2, 0],
+      ],
+    },
+    anchors: [
+      { x: 500, y: 220, range: 440 },
+      { x: 990, y: 220, range: 440 },
+    ],
+    obstacles: [
+      { ax: 500, ay: 340, bx: 500, by: 468, radius: 19, speed: 1.85, phase: 0 },
+      { ax: 990, ay: 465, bx: 990, by: 340, radius: 19, speed: 2.05, phase: 1.5 },
+    ],
+    crystals: [
+      { x: 500, y: 425 },
+      { x: 745, y: 440 },
+      { x: 990, y: 425 },
+    ],
+    spikes: [
+      { x: 745, y: 480, width: 28, height: 34, dir: "up" },
+    ],
+  },
 ];

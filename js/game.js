@@ -130,6 +130,17 @@
       pattern: bobbinSys.initPatternState(level),
       bridges: bridgeSys.initBridgeState(level),
       wind: windSys.initWindState(level),
+      obstacles: (level.obstacles || []).map((ob) => ({
+        ax: ob.ax,
+        ay: ob.ay,
+        bx: ob.bx,
+        by: ob.by,
+        x: ob.ax,
+        y: ob.ay,
+        radius: ob.radius || 18,
+        speed: ob.speed || 1.4,
+        t: ob.phase || 0,
+      })),
       crystals: level.crystals.map((c) => ({ x: c.x, y: c.y, collected: false })),
       crates: (level.crates || []).map((c) => ({
         x: c.x,
