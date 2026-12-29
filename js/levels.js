@@ -14,21 +14,20 @@ function rectPlat(x, y, w, h, surface, opts) {
   );
 }
 
-// Phase 1 & 2 stages set in a richly layered snowy mountain environment
+// Phase 1, 2 & 3 stages: Snowy mountain environment + Explorer character + Interactive objects
 window.GlacierLevels = [
   {
     id: 1,
     title: "First Tether",
-    subtitle: "Latch to the overhead piton and swing across the deep glacier crevasse.",
-    hint: "Click the iron piton or press Space to latch • Hold A / D to swing • Space to release",
+    subtitle: "Push the ice crate onto the plate to unseal the beacon, then swing across.",
+    hint: "A/D move • Space jump • Push crate onto plate • E or Click piton to latch bobbin",
     world: { width: 1280, height: 760 },
     maxCordLength: 480,
-    spawn: { x: 240, y: 474 },
-    goal: { x: 1030, y: 462, radius: 34 },
+    spawn: { x: 120, y: 474 },
+    goal: { x: 1090, y: 462, radius: 34 },
     platforms: [
       rectPlat(40, 500, 320, 360, "snow"),
       rectPlat(820, 500, 400, 360, "snow"),
-      // Decorative lower glacier walls flanking the crevasse
       rectPlat(0, 560, 50, 300, "rock"),
       rectPlat(1210, 440, 70, 420, "rock"),
     ],
@@ -42,10 +41,20 @@ window.GlacierLevels = [
     props: [
       { type: "pine", x: 102, y: 500, scale: 1.05 },
       { type: "pine", x: 150, y: 500, scale: 0.78 },
-      { type: "sign", x: 318, y: 500, dir: 1 },
-      { type: "cairn", x: 878, y: 500, scale: 1.0 },
-      { type: "pine", x: 1135, y: 500, scale: 1.12 },
-      { type: "pine", x: 1178, y: 500, scale: 0.8 },
+      { type: "sign", x: 326, y: 500, dir: 1 },
+      { type: "cairn", x: 865, y: 500, scale: 1.0 },
+      { type: "pine", x: 1148, y: 500, scale: 1.12 },
+      { type: "pine", x: 1188, y: 500, scale: 0.8 },
+    ],
+    crates: [
+      { x: 910, y: 482, w: 36, h: 36 },
+    ],
+    plates: [
+      { x: 970, y: 500, w: 48, gateId: "g1" },
+    ],
+    levers: [],
+    gates: [
+      { id: "g1", x: 1018, y: 396, w: 20, h: 104 },
     ],
     anchors: [
       { x: 590, y: 210, range: 470, label: "Piton" },
@@ -60,20 +69,16 @@ window.GlacierLevels = [
   {
     id: 2,
     title: "The Winch Drop",
-    subtitle: "Unwind your cord below the frozen arch, then reel up to the beacon.",
-    hint: "Hold S to unwind cord beneath the arch • Hold W to wind in and climb",
+    subtitle: "Slide the crate onto the floor plate, unwind beneath the arch, and climb.",
+    hint: "Push crate onto plate (or flip lever with E) • W/S wind bobbin cord under the arch",
     world: { width: 1360, height: 820 },
     maxCordLength: 500,
-    spawn: { x: 250, y: 254 },
-    goal: { x: 1170, y: 382, radius: 34 },
+    spawn: { x: 145, y: 254 },
+    goal: { x: 1190, y: 382, radius: 34 },
     platforms: [
-      // Upper left snow-covered launch shelf
       rectPlat(30, 280, 320, 130, "snow", { overhangIcicles: true }),
-      // Central hanging glacier arch / rock wall
       rectPlat(560, -40, 200, 460, "rock", { overhangIcicles: true }),
-      // Lower cavern ice platform floor
       rectPlat(280, 670, 720, 260, "ice"),
-      // Right snow-covered goal cliff
       rectPlat(1000, 420, 330, 500, "snow"),
     ],
     crevasses: [
@@ -87,8 +92,20 @@ window.GlacierLevels = [
       { type: "pine", x: 90, y: 280, scale: 0.95 },
       { type: "pine", x: 140, y: 280, scale: 0.72 },
       { type: "flag", x: 315, y: 280 },
-      { type: "cairn", x: 1055, y: 420, scale: 0.95 },
+      { type: "cairn", x: 1045, y: 420, scale: 0.95 },
       { type: "pine", x: 1265, y: 420, scale: 1.05 },
+    ],
+    crates: [
+      { x: 520, y: 652, w: 38, h: 38 },
+    ],
+    plates: [
+      { x: 760, y: 670, w: 54, gateId: "g2" },
+    ],
+    levers: [
+      { x: 1090, y: 420, gateId: "g2", on: false },
+    ],
+    gates: [
+      { id: "g2", x: 1126, y: 316, w: 20, h: 104 },
     ],
     anchors: [
       { x: 465, y: 185, range: 440 },
@@ -109,17 +126,15 @@ window.GlacierLevels = [
   {
     id: 3,
     title: "Twin Pitons",
-    subtitle: "Chain two overhead swings across a wide, mist-filled alpine chasm.",
-    hint: "Release with Space near the apex of swing 1, then latch piton 2 mid-air",
+    subtitle: "Chain two overhead swings, then flip the brass lever to unseal the beacon.",
+    hint: "Press E near piton to swing • Space to jump/release • Press E at the summit lever",
     world: { width: 1520, height: 820 },
     maxCordLength: 480,
-    spawn: { x: 190, y: 454 },
-    goal: { x: 1330, y: 422, radius: 34 },
+    spawn: { x: 130, y: 454 },
+    goal: { x: 1355, y: 422, radius: 34 },
     platforms: [
       rectPlat(30, 480, 260, 420, "snow"),
-      // Middle carved glacier ice spire
       rectPlat(650, 560, 130, 340, "ice", { iceShelf: true }),
-      // Summit snow-covered cliff
       rectPlat(1140, 460, 350, 440, "snow"),
     ],
     crevasses: [
@@ -134,8 +149,16 @@ window.GlacierLevels = [
       { type: "sign", x: 255, y: 480, dir: 1 },
       { type: "flag", x: 1185, y: 460 },
       { type: "cairn", x: 1255, y: 460, scale: 0.9 },
-      { type: "pine", x: 1410, y: 460, scale: 1.15 },
-      { type: "pine", x: 1455, y: 460, scale: 0.78 },
+      { type: "pine", x: 1418, y: 460, scale: 1.15 },
+      { type: "pine", x: 1460, y: 460, scale: 0.78 },
+    ],
+    crates: [],
+    plates: [],
+    levers: [
+      { x: 1228, y: 460, gateId: "g3", on: false },
+    ],
+    gates: [
+      { id: "g3", x: 1286, y: 356, w: 20, h: 104 },
     ],
     anchors: [
       { x: 460, y: 205, range: 450 },
@@ -154,16 +177,14 @@ window.GlacierLevels = [
   {
     id: 4,
     title: "Alpine Pendulum",
-    subtitle: "Ride the slick glacier chute and whip cleanly over the sentinel pillar.",
-    hint: "Let momentum build on the ice slope • Latch, pump with A/D, and reel onto the summit",
+    subtitle: "Slide the glacier chute, whip past the sentinel pillar, and unseal the summit.",
+    hint: "Glide down the ice ramp • E/Click pitons to swing • Push crate onto plate or pull lever",
     world: { width: 1620, height: 860 },
     maxCordLength: 490,
-    spawn: { x: 120, y: 205 },
-    goal: { x: 1440, y: 312, radius: 34 },
+    spawn: { x: 95, y: 205 },
+    goal: { x: 1470, y: 312, radius: 34 },
     platforms: [
-      // Starting flat snow-covered ridge
       rectPlat(20, 240, 140, 720, "snow"),
-      // Slick glacier ramp sloping down-right
       {
         surface: "ice",
         points: [
@@ -173,9 +194,7 @@ window.GlacierLevels = [
           { x: 160, y: 960 },
         ],
       },
-      // Central sentinel rock pillar
       rectPlat(820, 450, 100, 510, "rock"),
-      // Summit snow-covered goal ledge
       rectPlat(1250, 350, 350, 610, "snow"),
     ],
     crevasses: [
@@ -190,9 +209,20 @@ window.GlacierLevels = [
       { type: "pine", x: 58, y: 240, scale: 0.92 },
       { type: "sign", x: 142, y: 240, dir: 1 },
       { type: "flag", x: 1295, y: 350 },
-      { type: "cairn", x: 1365, y: 350, scale: 1.05 },
-      { type: "pine", x: 1515, y: 350, scale: 1.18 },
-      { type: "pine", x: 1565, y: 350, scale: 0.85 },
+      { type: "pine", x: 1525, y: 350, scale: 1.18 },
+      { type: "pine", x: 1568, y: 350, scale: 0.85 },
+    ],
+    crates: [
+      { x: 1312, y: 332, w: 36, h: 36 },
+    ],
+    plates: [
+      { x: 1368, y: 350, w: 46, gateId: "g4" },
+    ],
+    levers: [
+      { x: 1338, y: 350, gateId: "g4", on: false },
+    ],
+    gates: [
+      { id: "g4", x: 1408, y: 246, w: 20, h: 104 },
     ],
     anchors: [
       { x: 645, y: 210, range: 460 },

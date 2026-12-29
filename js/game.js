@@ -64,6 +64,7 @@
     right: false,
     up: false,
     down: false,
+    jumpPressed: false,
     pointerX: 0,
     pointerY: 0,
     pointerWorldX: 0,
@@ -94,12 +95,50 @@
       latches: 0,
       particles: [],
       crystals: level.crystals.map((c) => ({ x: c.x, y: c.y, collected: false })),
+      crates: (level.crates || []).map((c) => ({
+        x: c.x,
+        y: c.y,
+        spawnX: c.x,
+        spawnY: c.y,
+        w: c.w || 36,
+        h: c.h || 36,
+        vx: 0,
+        vy: 0,
+        grounded: false,
+        surface: "snow",
+      })),
+      plates: (level.plates || []).map((p) => ({
+        x: p.x,
+        y: p.y,
+        w: p.w || 48,
+        gateId: p.gateId,
+        pressed: false,
+      })),
+      levers: (level.levers || []).map((l) => ({
+        x: l.x,
+        y: l.y,
+        gateId: l.gateId,
+        on: !!l.on,
+      })),
+      gates: (level.gates || []).map((g) => ({
+        id: g.id,
+        x: g.x,
+        y: g.y,
+        w: g.w,
+        h: g.h,
+        openAmount: 0,
+      })),
       bobbin: {
         x: level.spawn.x,
         y: level.spawn.y,
         vx: 0,
         vy: 0,
         radius: 20,
+        facing: 1,
+        walkCycle: 0,
+        coyoteTimer: 0,
+        jumpBuffer: 0,
+        scarf: null,
         angle: 0,
         angularVel: 0,
         grounded: false,
@@ -319,9 +358,53 @@
     spawnParticles(anchor.x, anchor.y, 12, "#fde68a", 50, 170, 2, 4);
   }
 
+  function interactOrLatch(usePointer) {
+    if (mode !== "playing" || !state) return;
+    audio.unlock();
+
+    // Check nearby brass lever first when pressing E
+    if (!usePointer) {
+      const lvIdx = physics.findNearbyLever(state);
+      if (lvIdx !== -1 && !state.bobbin.tether) {
+        const lv = state.levers[lvIdx];
+        lv.on = !lv.on;
+        audio.playLatch();
+        spawnParticles(lv.x, lv.y - 24, 10, "#fbbf24", 40, 140, 2, 4);
+        return;
+      }
+    } else {
+      // Clicking directly on a nearby lever toggles it
+      for (let i = 0; i < state.levers.length; i++) {
+        const lv = state.levers[i];
+        if (
+          physics.dist(input.pointerWorldX, input.pointerWorldY, lv.x, lv.y - 20) < 34 &&
+          physics.dist(state.bobbin.x, state.bobbin.y, lv.x, lv.y - 20) < 95
+        ) {
+          lv.on = !lv.on;
+          audio.playLatch();
+          spawnParticles(lv.x, lv.y - 24, 10, "#fbbf24", 40, 140, 2, 4);
+          return;
+        }
+      }
+    }
+
+    toggleLatch(usePointer);
+  }
+
   const callbacks = {
+    onJump(x, y) {
+      audio.playRelease();
+      spawnParticles(x, y, 7, "#e0f2fe", 35, 110, 1.8, 3.6);
+    },
     onWinch(windingIn) {
       audio.playWinchTick(windingIn);
+    },
+    onPlate(pl) {
+      audio.playLatch();
+      spawnParticles(pl.x, pl.y - 6, 8, "#fbbf24", 30, 100, 1.8, 3.5);
+    },
+    onGate(g) {
+      spawnParticles(g.x + g.w / 2, g.y + g.h * 0.5, 12, "#bae6fd", 40, 150, 2, 4);
     },
     onBump(intensity, surface, x, y) {
       audio.playBump(intensity, surface);
@@ -411,8 +494,15 @@
     if (code === "KeyW" || code === "ArrowUp") input.up = true;
     if (code === "KeyS" || code === "ArrowDown") input.down = true;
 
-    if ((code === "Space" || code === "KeyE") && !e.repeat) {
-      toggleLatch(false);
+    if (code === "Space" && !e.repeat) {
+      if (state && state.bobbin.tether) {
+        toggleLatch(false);
+      } else {
+        input.jumpPressed = true;
+      }
+    }
+    if (code === "KeyE" && !e.repeat) {
+      interactOrLatch(false);
     }
     if (code === "KeyR" && !e.repeat) {
       resetLevel(false);
@@ -449,7 +539,7 @@
     const w = screenToWorld(input.pointerX, input.pointerY);
     input.pointerWorldX = w.x;
     input.pointerWorldY = w.y;
-    toggleLatch(true);
+    interactOrLatch(true);
   });
 
   canvas.addEventListener(

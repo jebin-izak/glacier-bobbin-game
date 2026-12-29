@@ -836,15 +836,174 @@ window.GlacierRenderer = (function () {
     ctx.restore();
   }
 
-  function drawBobbin(ctx, b) {
-    if (b.trail.length > 1) {
+  function drawCrate(ctx, c) {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    const hw = c.w / 2;
+    const hh = c.h / 2;
+
+    // Frosted wooden expedition crate
+    const g = ctx.createLinearGradient(-hw, -hh, hw, hh);
+    g.addColorStop(0, "#b45309");
+    g.addColorStop(0.55, "#78350f");
+    g.addColorStop(1, "#451a03");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.roundRect(-hw, -hh, c.w, c.h, 5);
+    ctx.fill();
+
+    // Diagonal brace slats
+    ctx.strokeStyle = "#d97706";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-hw + 5, -hh + 5);
+    ctx.lineTo(hw - 5, hh - 5);
+    ctx.moveTo(hw - 5, -hh + 5);
+    ctx.lineTo(-hw + 5, hh - 5);
+    ctx.stroke();
+
+    // Outer icy iron frame
+    ctx.strokeStyle = "#bae6fd";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.roundRect(-hw, -hh, c.w, c.h, 5);
+    ctx.stroke();
+
+    // Thin dusting of snow on top edge
+    ctx.fillStyle = "rgba(240, 249, 255, 0.85)";
+    ctx.beginPath();
+    ctx.roundRect(-hw + 2, -hh - 1, c.w - 4, 6, 3);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawPlate(ctx, pl) {
+    ctx.save();
+    const h = pl.pressed ? 5 : 10;
+    const y = pl.y - h;
+
+    // Base recessed socket
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(pl.x - pl.w / 2 - 4, pl.y - 4, pl.w + 8, 6);
+
+    // Glowing brass / frost pad
+    ctx.fillStyle = pl.pressed ? "#fbbf24" : "#38bdf8";
+    ctx.strokeStyle = pl.pressed ? "#fef3c7" : "#e0f2fe";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(pl.x - pl.w / 2, y, pl.w, h, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    if (pl.pressed) {
+      const glow = ctx.createRadialGradient(pl.x, pl.y - 4, 4, pl.x, pl.y - 4, 34);
+      glow.addColorStop(0, "rgba(251, 191, 36, 0.5)");
+      glow.addColorStop(1, "rgba(251, 191, 36, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(pl.x, pl.y - 4, 34, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawLever(ctx, lv, player, time) {
+    const near = Math.hypot(player.x - lv.x, player.y - (lv.y - 16)) < 56;
+    ctx.save();
+    ctx.translate(lv.x, lv.y);
+
+    // Iron base pedestal
+    ctx.fillStyle = "#334155";
+    ctx.strokeStyle = lv.on ? "#fbbf24" : "#7dd3fc";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-12, -10, 24, 10, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Tilting handle arm
+    const angle = lv.on ? 0.55 : -0.55;
+    ctx.save();
+    ctx.translate(0, -8);
+    ctx.rotate(angle);
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -26);
+    ctx.stroke();
+
+    ctx.fillStyle = lv.on ? "#fbbf24" : "#e11d48";
+    ctx.beginPath();
+    ctx.arc(0, -27, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#f8fafc";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+
+    // Contextual [E] interact badge when explorer stands beside lever
+    if (near) {
+      const bob = Math.sin(time * 6) * 2.5;
+      ctx.fillStyle = "rgba(11, 25, 44, 0.88)";
+      ctx.strokeStyle = "#7dd3fc";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(-12, -62 + bob, 24, 20, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f0f9ff";
+      ctx.font = "700 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("E", 0, -52 + bob);
+    }
+
+    ctx.restore();
+  }
+
+  function drawGate(ctx, g) {
+    ctx.save();
+    // Guide rails anchored in ice
+    ctx.fillStyle = "rgba(15, 23, 42, 0.55)";
+    ctx.fillRect(g.x - 2, g.y - 6, 4, g.h + 6);
+    ctx.fillRect(g.x + g.w - 2, g.y - 6, 4, g.h + 6);
+
+    const slide = g.openAmount * (g.h - 10);
+    const curY = g.y - slide;
+
+    // Translucent glacier ice barrier slab
+    const grad = ctx.createLinearGradient(g.x, curY, g.x + g.w, curY + g.h);
+    grad.addColorStop(0, "rgba(224, 242, 254, 0.92)");
+    grad.addColorStop(0.5, "rgba(56, 189, 248, 0.78)");
+    grad.addColorStop(1, "rgba(14, 116, 144, 0.88)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(g.x, curY, g.w, g.h, 4);
+    ctx.fill();
+
+    ctx.strokeStyle = "#f0f9ff";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Brass lock band across center
+    ctx.fillStyle = g.openAmount > 0.35 ? "#fbbf24" : "#64748b";
+    ctx.fillRect(g.x - 2, curY + g.h * 0.46, g.w + 4, 8);
+    ctx.restore();
+  }
+
+  function drawBobbin(ctx, b, time) {
+    // Subtle movement trail when swinging or sliding fast
+    if (b.trail.length > 1 && Math.hypot(b.vx, b.vy) > 150) {
       ctx.save();
       for (let i = 1; i < b.trail.length; i++) {
         const p0 = b.trail[i - 1];
         const p1 = b.trail[i];
-        const alpha = (i / b.trail.length) * 0.28;
+        const alpha = (i / b.trail.length) * 0.22;
         ctx.strokeStyle = `rgba(186, 230, 253, ${alpha.toFixed(3)})`;
-        ctx.lineWidth = (i / b.trail.length) * 10;
+        ctx.lineWidth = (i / b.trail.length) * 8;
         ctx.lineCap = "round";
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
@@ -854,55 +1013,109 @@ window.GlacierRenderer = (function () {
       ctx.restore();
     }
 
+    // Flowing amber wool scarf trailing behind the explorer
+    if (b.scarf && b.scarf.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 6.5;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(b.scarf[0].x, b.scarf[0].y);
+      for (let i = 1; i < b.scarf.length; i++) {
+        ctx.lineTo(b.scarf[i].x, b.scarf[i].y);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(b.scarf[0].x, b.scarf[0].y - 1);
+      for (let i = 1; i < b.scarf.length; i++) {
+        ctx.lineTo(b.scarf[i].x, b.scarf[i].y - 1);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.save();
     ctx.translate(b.x, b.y);
-    ctx.rotate(b.angle);
 
-    const r = b.radius;
-    const rimGrad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, 2, 0, 0, r);
-    rimGrad.addColorStop(0, "#fde68a");
-    rimGrad.addColorStop(0.55, "#b45309");
-    rimGrad.addColorStop(1, "#78350f");
-    ctx.fillStyle = rimGrad;
+    // Subtle body tilt based on horizontal speed / swing
+    const lean = Math.max(-0.22, Math.min(0.22, b.vx * 0.00045));
+    ctx.rotate(lean);
+
+    const f = b.facing || 1;
+    const isMoving = b.grounded && Math.abs(b.vx) > 15;
+    const stride = isMoving ? Math.sin(b.walkCycle) * 6 : b.grounded ? 0 : 4;
+
+    // Snow boots (animated walk / jump)
+    ctx.fillStyle = "#334155";
     ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.ellipse(-5 + stride * 0.6, 17, 6, 4.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(5 - stride * 0.6, 17, 6, 4.2, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = "#fef3c7";
-    ctx.lineWidth = 2;
+    // Warm crimson alpine parka torso
+    const coat = ctx.createLinearGradient(-12, -2, 12, 16);
+    coat.addColorStop(0, "#f43f5e");
+    coat.addColorStop(1, "#be123c");
+    ctx.fillStyle = coat;
+    ctx.beginPath();
+    ctx.roundRect(-12, -2, 24, 18, 8);
+    ctx.fill();
+    ctx.strokeStyle = "#ffe4e6";
+    ctx.lineWidth = 1.4;
     ctx.stroke();
 
-    const spoolRadius = r * (0.4 + 0.38 * b.cordRemaining);
-    ctx.fillStyle = "#e11d48";
+    // Cream fur coat trim along bottom hem
+    ctx.fillStyle = "#f8fafc";
     ctx.beginPath();
-    ctx.arc(0, 0, spoolRadius, 0, Math.PI * 2);
+    ctx.roundRect(-13, 12, 26, 5, 3);
     ctx.fill();
 
-    ctx.strokeStyle = "rgba(255, 228, 230, 0.35)";
-    ctx.lineWidth = 1.2;
-    for (let cr = 9; cr < spoolRadius; cr += 3.5) {
-      ctx.beginPath();
-      ctx.arc(0, 0, cr, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    ctx.strokeStyle = "#fef3c7";
-    ctx.lineWidth = 2.6;
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * 5, Math.sin(a) * 5);
-      ctx.lineTo(Math.cos(a) * (r - 2), Math.sin(a) * (r - 2));
-      ctx.stroke();
-    }
+    // Head & cream fur-trimmed parka hood
+    ctx.fillStyle = "#e11d48";
+    ctx.beginPath();
+    ctx.arc(0, -10, 12.5, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.fillStyle = "#f8fafc";
     ctx.beginPath();
-    ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+    ctx.ellipse(f * 3.5, -10, 9.5, 9, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "#475569";
-    ctx.lineWidth = 1.8;
+
+    // Explorer face
+    ctx.fillStyle = "#fed7aa";
+    ctx.beginPath();
+    ctx.ellipse(f * 4.5, -9.5, 6.8, 6.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Reflective cyan alpine goggles
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.roundRect(f * 1.5 - 3, -14.5, 11, 6.5, 3);
+    ctx.fill();
+    ctx.fillStyle = "#67e8f9";
+    ctx.beginPath();
+    ctx.roundRect(f * 1.5 - 1.5, -13.2, 8, 4, 2);
+    ctx.fill();
+
+    // Brass Glacier Bobbin carried in explorer's front mitten
+    const bobX = f * 13;
+    const bobY = b.tether ? -4 + Math.sin(time * 8) * 1.5 : 5;
+    ctx.fillStyle = "#f59e0b";
+    ctx.strokeStyle = "#fef3c7";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(bobX, bobY, 6, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
+
+    ctx.fillStyle = "#e11d48";
+    ctx.beginPath();
+    ctx.arc(bobX, bobY, 2.5 + 1.6 * b.cordRemaining, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.restore();
   }
@@ -957,6 +1170,30 @@ window.GlacierRenderer = (function () {
       }
     }
 
+    // Ice gates & pressure plates & pull levers
+    if (state.plates) {
+      for (let i = 0; i < state.plates.length; i++) {
+        drawPlate(ctx, state.plates[i]);
+      }
+    }
+    if (state.gates) {
+      for (let i = 0; i < state.gates.length; i++) {
+        drawGate(ctx, state.gates[i]);
+      }
+    }
+    if (state.levers) {
+      for (let i = 0; i < state.levers.length; i++) {
+        drawLever(ctx, state.levers[i], state.bobbin, time);
+      }
+    }
+
+    // Pushable ice crates
+    if (state.crates) {
+      for (let i = 0; i < state.crates.length; i++) {
+        drawCrate(ctx, state.crates[i]);
+      }
+    }
+
     // Spikes
     for (let i = 0; i < state.level.spikes.length; i++) {
       drawSpike(ctx, state.level.spikes[i]);
@@ -978,8 +1215,8 @@ window.GlacierRenderer = (function () {
       drawAnchor(ctx, state.level.anchors[i], i, state, view.hoveredAnchor, time);
     }
 
-    // Bobbin player
-    drawBobbin(ctx, state.bobbin);
+    // Explorer player character holding the Glacier Bobbin
+    drawBobbin(ctx, state.bobbin, time);
 
     // Particles
     drawParticles(ctx, state.particles);

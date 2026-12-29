@@ -1,12 +1,19 @@
-// 2D physics simulation tailored for the Glacier Bobbin tether & winch mechanism
+// 2D physics simulation for Glacier Bobbin (Phase 3: Explorer Character + Interactive Objects)
 window.GlacierPhysics = (function () {
-  const GRAVITY = 880;
-  const AIR_DRAG = 0.9965;
+  const GRAVITY = 900;
+  const AIR_DRAG = 0.996;
   const MAX_SPEED = 1150;
   const MIN_ROPE_LENGTH = 44;
-  const WINCH_SPEED = 240; // px/sec winding or unwinding
-  const SWING_FORCE = 640; // tangential force when tethered
-  const ROLL_FORCE = 520;  // horizontal rolling force when grounded
+  const WINCH_SPEED = 245;
+  const SWING_FORCE = 650;
+  const WALK_ACCEL_SNOW = 1650;
+  const WALK_ACCEL_ICE = 720;
+  const WALK_ACCEL_ROCK = 1500;
+  const AIR_ACCEL = 780;
+  const MAX_RUN_SPEED = 290;
+  const JUMP_VELOCITY = -455;
+  const COYOTE_TIME = 0.11;
+  const JUMP_BUFFER = 0.12;
 
   function clamp(v, min, max) {
     return v < min ? min : v > max ? max : v;
@@ -16,7 +23,6 @@ window.GlacierPhysics = (function () {
     return Math.hypot(bx - ax, by - ay);
   }
 
-  // Closest point on segment AB to point P
   function closestPointOnSegment(px, py, ax, ay, bx, by) {
     const abx = bx - ax;
     const aby = by - ay;
@@ -29,31 +35,57 @@ window.GlacierPhysics = (function () {
   function surfaceProps(type) {
     switch (type) {
       case "ice":
-        return { friction: 0.992, restitution: 0.28 };
+        return { friction: 0.985, restitution: 0.12, accel: WALK_ACCEL_ICE };
       case "snow":
-        return { friction: 0.94, restitution: 0.14 };
+        return { friction: 0.84, restitution: 0.05, accel: WALK_ACCEL_SNOW };
       case "rock":
-        return { friction: 0.96, restitution: 0.34 };
+        return { friction: 0.88, restitution: 0.1, accel: WALK_ACCEL_ROCK };
       default:
-        return { friction: 0.97, restitution: 0.24 };
+        return { friction: 0.88, restitution: 0.08, accel: WALK_ACCEL_SNOW };
     }
+  }
+
+  function crateRect(c) {
+    return { x: c.x - c.w / 2, y: c.y - c.h / 2, w: c.w, h: c.h };
+  }
+
+  function gateCurrentRect(g) {
+    const slide = g.openAmount * (g.h - 10);
+    return {
+      x: g.x,
+      y: g.y - slide,
+      w: g.w,
+      h: g.h,
+    };
   }
 
   function stepBobbin(state, input, dt, callbacks) {
     const b = state.bobbin;
     const level = state.level;
 
-    // 1. Apply gravity
+    // 1. Update jump coyote & buffer timers
+    if (b.grounded) b.coyoteTimer = COYOTE_TIME;
+    else b.coyoteTimer = Math.max(0, b.coyoteTimer - dt);
+
+    if (input.jumpPressed) {
+      b.jumpBuffer = JUMP_BUFFER;
+      input.jumpPressed = false;
+    } else {
+      b.jumpBuffer = Math.max(0, b.jumpBuffer - dt);
+    }
+
+    // 2. Gravity
     b.vy += GRAVITY * dt;
 
-    // 2. Apply player swing / roll forces
+    // 3. Horizontal movement / swing / winch
     const moveX = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    if (moveX !== 0) b.facing = moveX;
+
     if (b.tether) {
       const anchor = level.anchors[b.tether.anchorIndex];
       const dx = b.x - anchor.x;
       const dy = b.y - anchor.y;
       const d = Math.hypot(dx, dy) || 1;
-      // Tangent vector pointing roughly "right" around the anchor when below it
       const tx = dy / d;
       const ty = -dx / d;
       const sign = dy >= 0 ? 1 : -1;
@@ -74,9 +106,7 @@ window.GlacierPhysics = (function () {
         );
         const delta = b.tether.length - prevLen;
         if (Math.abs(delta) > 0.05) {
-          // Rotate bobbin visibly as cord winds/unwinds
           b.angle += (delta / b.radius) * -1.4;
-          // Give gentle pull velocity when reeling in
           if (delta < 0) {
             b.vx += (-dx / d) * Math.abs(delta) * 5.2;
             b.vy += (-dy / d) * Math.abs(delta) * 5.2;
@@ -84,12 +114,39 @@ window.GlacierPhysics = (function () {
           if (callbacks && callbacks.onWinch) callbacks.onWinch(delta < 0);
         }
       }
-    } else if (moveX !== 0) {
-      const force = b.grounded ? ROLL_FORCE : ROLL_FORCE * 0.34;
-      b.vx += moveX * force * dt;
+    } else {
+      // Responsive platformer walking & icy momentum sliding
+      if (b.grounded) {
+        const props = surfaceProps(b.groundSurface);
+        if (moveX !== 0) {
+          const target = moveX * MAX_RUN_SPEED;
+          if (Math.abs(b.vx) < MAX_RUN_SPEED || Math.sign(b.vx) !== moveX) {
+            b.vx += moveX * props.accel * dt;
+            if (Math.sign(b.vx) === moveX && Math.abs(b.vx) > Math.abs(target) && b.groundSurface !== "ice") {
+              b.vx = target;
+            }
+          }
+        } else {
+          // Decelerate crisply on snow/rock, glide gracefully on ice
+          b.vx *= Math.pow(props.friction, dt * 60);
+          if (Math.abs(b.vx) < 4) b.vx = 0;
+        }
+      } else if (moveX !== 0) {
+        b.vx += moveX * AIR_ACCEL * dt;
+        b.vx = clamp(b.vx, -Math.max(MAX_RUN_SPEED, Math.abs(b.vx)), Math.max(MAX_RUN_SPEED, Math.abs(b.vx)));
+      }
+
+      // Crisp jump when grounded (or within coyote time)
+      if (b.jumpBuffer > 0 && b.coyoteTimer > 0) {
+        b.vy = JUMP_VELOCITY;
+        b.grounded = false;
+        b.coyoteTimer = 0;
+        b.jumpBuffer = 0;
+        if (callbacks && callbacks.onJump) callbacks.onJump(b.x, b.y + b.radius);
+      }
     }
 
-    // 3. Air drag and speed clamp
+    // 4. Air drag and speed clamp
     b.vx *= AIR_DRAG;
     b.vy *= AIR_DRAG;
     const speed = Math.hypot(b.vx, b.vy);
@@ -99,11 +156,11 @@ window.GlacierPhysics = (function () {
       b.vy *= s;
     }
 
-    // 4. Integrate position
+    // 5. Integrate player position
     b.x += b.vx * dt;
     b.y += b.vy * dt;
 
-    // 5. Enforce tether constraint (inextensible cord under tension)
+    // 6. Enforce tether constraint
     b.tension = 0;
     if (b.tether) {
       const anchor = level.anchors[b.tether.anchorIndex];
@@ -113,10 +170,8 @@ window.GlacierPhysics = (function () {
       if (d > b.tether.length) {
         const nx = dx / d;
         const ny = dy / d;
-        // Pull bobbin back onto rope circle
         b.x = anchor.x + nx * b.tether.length;
         b.y = anchor.y + ny * b.tether.length;
-        // Remove outward radial velocity so momentum converts cleanly to pendulum swing
         const radialVel = b.vx * nx + b.vy * ny;
         if (radialVel > 0) {
           b.vx -= radialVel * nx;
@@ -128,14 +183,143 @@ window.GlacierPhysics = (function () {
       }
     }
 
-    // 6. Collide bobbin circle against terrain platforms (rectangles + sloped polygons)
+    // 7. Reset grounded flag before collision passes
     b.grounded = false;
     b.groundSurface = null;
+
+    // 8. Collide player with terrain platforms
     for (let i = 0; i < level.platforms.length; i++) {
       resolvePolygonCollision(b, level.platforms[i], callbacks);
     }
 
-    // 7. Re-enforce tether softly after terrain resolve to prevent cord stretching through walls
+    // 9. Collide player with closed/sliding Ice Gates
+    for (let i = 0; i < state.gates.length; i++) {
+      const g = state.gates[i];
+      if (g.openAmount < 0.92) {
+        const r = gateCurrentRect(g);
+        resolveAABBCollision(b, r.x, r.y, r.w, r.h, "ice", callbacks);
+      }
+    }
+
+    // 10. Step pushable Ice Crates & resolve player <-> crate interaction
+    for (let i = 0; i < state.crates.length; i++) {
+      const c = state.crates[i];
+      c.vy += GRAVITY * dt;
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+      c.grounded = false;
+      c.surface = "snow";
+
+      // Crate vs terrain platforms (axis-aligned top/side support)
+      for (let j = 0; j < level.platforms.length; j++) {
+        resolveCrateVsPlatform(c, level.platforms[j]);
+      }
+
+      // Crate vs closed gates
+      for (let j = 0; j < state.gates.length; j++) {
+        const g = state.gates[j];
+        if (g.openAmount < 0.92) {
+          const gr = gateCurrentRect(g);
+          resolveCrateVsRect(c, gr.x, gr.y, gr.w, gr.h);
+        }
+      }
+
+      // Crate friction
+      if (c.grounded) {
+        const fric = c.surface === "ice" ? 0.975 : 0.82;
+        c.vx *= Math.pow(fric, dt * 60);
+        if (Math.abs(c.vx) < 2) c.vx = 0;
+      } else {
+        c.vx *= 0.992;
+      }
+
+      // Keep crate inside world bounds
+      if (c.x < c.w / 2) {
+        c.x = c.w / 2;
+        c.vx = 0;
+      } else if (c.x > level.world.width - c.w / 2) {
+        c.x = level.world.width - c.w / 2;
+        c.vx = 0;
+      }
+
+      // Respawn crate if pushed into a deep crevasse
+      if (c.y > level.world.height + 160) {
+        c.x = c.spawnX;
+        c.y = c.spawnY;
+        c.vx = 0;
+        c.vy = 0;
+      }
+
+      // Player vs Crate (stand on top OR push horizontally!)
+      const cr = crateRect(c);
+      const hit = resolveAABBCollision(b, cr.x, cr.y, cr.w, cr.h, "ice", null);
+      if (hit && Math.abs(hit.nx) > 0.7 && Math.abs(b.y - c.y) < c.h * 0.58) {
+        const pushDir = -Math.sign(hit.nx);
+        const pushSpeed = c.surface === "ice" ? 195 : 135;
+        if (moveX === pushDir) {
+          c.vx = pushDir * pushSpeed;
+          b.vx = pushDir * Math.min(Math.abs(b.vx), pushSpeed * 0.92);
+          if (callbacks && callbacks.onCratePush) callbacks.onCratePush(c);
+        }
+      }
+    }
+
+    // 11. Update Pressure Plates & linked Ice Gates
+    for (let i = 0; i < state.plates.length; i++) {
+      const pl = state.plates[i];
+      const wasPressed = pl.pressed;
+      let active = false;
+
+      // Check player standing on plate
+      if (
+        b.x > pl.x - pl.w / 2 - 8 &&
+        b.x < pl.x + pl.w / 2 + 8 &&
+        Math.abs(b.y + b.radius - pl.y) < 18
+      ) {
+        active = true;
+      }
+
+      // Check any crate resting on plate
+      if (!active) {
+        for (let j = 0; j < state.crates.length; j++) {
+          const c = state.crates[j];
+          if (
+            c.x + c.w * 0.42 > pl.x - pl.w / 2 &&
+            c.x - c.w * 0.42 < pl.x + pl.w / 2 &&
+            Math.abs(c.y + c.h / 2 - pl.y) < 16
+          ) {
+            active = true;
+            break;
+          }
+        }
+      }
+
+      pl.pressed = active;
+      if (pl.pressed && !wasPressed && callbacks && callbacks.onPlate) {
+        callbacks.onPlate(pl);
+      }
+    }
+
+    // Update Gate opening animations from linked plates or levers
+    for (let i = 0; i < state.gates.length; i++) {
+      const g = state.gates[i];
+      let shouldOpen = false;
+      for (let j = 0; j < state.plates.length; j++) {
+        if (state.plates[j].gateId === g.id && state.plates[j].pressed) shouldOpen = true;
+      }
+      for (let j = 0; j < state.levers.length; j++) {
+        if (state.levers[j].gateId === g.id && state.levers[j].on) shouldOpen = true;
+      }
+      const target = shouldOpen ? 1 : 0;
+      const prev = g.openAmount;
+      g.openAmount += (target - g.openAmount) * Math.min(1, dt * 4.5);
+      if (Math.abs(g.openAmount - target) < 0.01) g.openAmount = target;
+      if (prev < 0.15 && g.openAmount >= 0.15 && callbacks && callbacks.onGate) {
+        callbacks.onGate(g, true);
+      }
+    }
+
+    // 12. Softly re-enforce tether after terrain resolve
     if (b.tether) {
       const anchor = level.anchors[b.tether.anchorIndex];
       const dx = b.x - anchor.x;
@@ -149,63 +333,89 @@ window.GlacierPhysics = (function () {
       }
       b.cordRemaining = clamp(1 - b.tether.length / state.maxCordLength, 0, 1);
     } else {
-      // Gently retract remaining cord indicator back to 100% when detached
       b.cordRemaining += (1 - b.cordRemaining) * Math.min(1, dt * 8);
     }
 
-    // 8. Spin bobbin naturally when rolling on ground or moving through air
-    if (b.grounded) {
-      b.angularVel = b.vx / b.radius;
-    } else if (!b.tether) {
-      b.angularVel *= 0.992;
-    } else {
-      b.angularVel *= 0.94;
+    // 13. Update character walk cycle & scarf trail
+    if (b.grounded && Math.abs(b.vx) > 12) {
+      b.walkCycle += (Math.abs(b.vx) / 38) * dt * 4.2;
+    } else if (!b.grounded) {
+      b.walkCycle += dt * 1.5;
     }
     b.angle += b.angularVel * dt;
+    b.angularVel *= 0.92;
 
-    // 9. Keep softly inside horizontal world boundaries
+    // 14. World bounds
     if (b.x < b.radius) {
       b.x = b.radius;
-      b.vx = Math.abs(b.vx) * 0.4;
+      b.vx = Math.max(0, b.vx);
     } else if (b.x > level.world.width - b.radius) {
       b.x = level.world.width - b.radius;
-      b.vx = -Math.abs(b.vx) * 0.4;
+      b.vx = Math.min(0, b.vx);
     }
 
-    // 10. Record motion trail
+    // 15. Update motion trail & scarf physics
     b.trailTimer += dt;
     if (b.trailTimer >= 0.025) {
       b.trailTimer = 0;
       b.trail.push({ x: b.x, y: b.y });
-      if (b.trail.length > 22) b.trail.shift();
+      if (b.trail.length > 18) b.trail.shift();
     }
 
-    // 11. Check frost crystals
+    // Simple 4-node flowing scarf attached behind explorer neck
+    if (!b.scarf) {
+      b.scarf = [
+        { x: b.x, y: b.y - 4 },
+        { x: b.x - b.facing * 9, y: b.y - 4 },
+        { x: b.x - b.facing * 18, y: b.y - 2 },
+        { x: b.x - b.facing * 26, y: b.y },
+      ];
+    } else {
+      b.scarf[0].x = b.x - b.facing * 4;
+      b.scarf[0].y = b.y - 3;
+      for (let i = 1; i < b.scarf.length; i++) {
+        const prev = b.scarf[i - 1];
+        const curr = b.scarf[i];
+        // Gentle alpine breeze + slight droop
+        curr.x -= b.facing * 26 * dt;
+        curr.y += 20 * dt;
+        const dx = curr.x - prev.x;
+        const dy = curr.y - prev.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const segLen = 8;
+        if (d > segLen) {
+          curr.x = prev.x + (dx / d) * segLen;
+          curr.y = prev.y + (dy / d) * segLen;
+        }
+      }
+    }
+
+    // 16. Crystals
     for (let i = 0; i < state.crystals.length; i++) {
       const c = state.crystals[i];
       if (c.collected) continue;
-      if (dist(b.x, b.y, c.x, c.y) <= b.radius + 18) {
+      if (dist(b.x, b.y, c.x, c.y) <= b.radius + 20) {
         c.collected = true;
         if (callbacks && callbacks.onCrystal) callbacks.onCrystal(c, i);
       }
     }
 
-    // 12. Check hazards (icicle spikes)
+    // 17. Spikes
     for (let i = 0; i < level.spikes.length; i++) {
       const s = level.spikes[i];
-      if (circleHitsSpikeTriangle(b.x, b.y, b.radius * 0.78, s)) {
+      if (circleHitsSpikeTriangle(b.x, b.y, b.radius * 0.72, s)) {
         if (callbacks && callbacks.onHazard) callbacks.onHazard();
         return;
       }
     }
 
-    // 13. Check falling into glacial crevasse
+    // 18. Deep crevasse fall
     if (b.y > level.world.height + 140) {
       if (callbacks && callbacks.onHazard) callbacks.onHazard();
       return;
     }
 
-    // 14. Check goal beacon
+    // 19. Goal beacon
     const goal = level.goal;
     if (dist(b.x, b.y, goal.x, goal.y) <= b.radius + goal.radius) {
       if (callbacks && callbacks.onGoal) callbacks.onGoal();
@@ -246,8 +456,6 @@ window.GlacierPhysics = (function () {
     }
 
     if (!collided) return;
-
-    // Push out of surface
     b.x += bestNx * bestPen;
     b.y += bestNy * bestPen;
 
@@ -255,25 +463,133 @@ window.GlacierPhysics = (function () {
     const vn = b.vx * bestNx + b.vy * bestNy;
     if (vn < 0) {
       const impact = -vn;
-      if (impact > 95 && callbacks && callbacks.onBump) {
+      if (impact > 125 && callbacks && callbacks.onBump) {
         callbacks.onBump(impact, plat.surface, b.x - bestNx * b.radius, b.y - bestNy * b.radius);
       }
-      const bounce = impact > 65 ? props.restitution : 0;
+      const bounce = impact > 110 ? props.restitution : 0;
       b.vx -= (1 + bounce) * vn * bestNx;
       b.vy -= (1 + bounce) * vn * bestNy;
-
-      // Apply tangential surface friction
-      const tx = -bestNy;
-      const ty = bestNx;
-      const vt = b.vx * tx + b.vy * ty;
-      const dampedVt = vt * props.friction;
-      b.vx += (dampedVt - vt) * tx;
-      b.vy += (dampedVt - vt) * ty;
     }
 
     if (bestNy < -0.52) {
       b.grounded = true;
       b.groundSurface = plat.surface;
+    }
+  }
+
+  function resolveAABBCollision(b, rx, ry, rw, rh, surface, callbacks) {
+    const cx = clamp(b.x, rx, rx + rw);
+    const cy = clamp(b.y, ry, ry + rh);
+    const dx = b.x - cx;
+    const dy = b.y - cy;
+    const dSq = dx * dx + dy * dy;
+    if (dSq >= b.radius * b.radius) return null;
+
+    let nx = 0;
+    let ny = -1;
+    let pen = 0;
+    if (dSq > 1e-6) {
+      const d = Math.sqrt(dSq);
+      nx = dx / d;
+      ny = dy / d;
+      pen = b.radius - d;
+    } else {
+      const left = b.x - rx;
+      const right = rx + rw - b.x;
+      const top = b.y - ry;
+      const bottom = ry + rh - b.y;
+      const m = Math.min(left, right, top, bottom);
+      if (m === top) {
+        nx = 0;
+        ny = -1;
+        pen = top + b.radius;
+      } else if (m === bottom) {
+        nx = 0;
+        ny = 1;
+        pen = bottom + b.radius;
+      } else if (m === left) {
+        nx = -1;
+        ny = 0;
+        pen = left + b.radius;
+      } else {
+        nx = 1;
+        ny = 0;
+        pen = right + b.radius;
+      }
+    }
+
+    b.x += nx * pen;
+    b.y += ny * pen;
+
+    const vn = b.vx * nx + b.vy * ny;
+    if (vn < 0) {
+      if (-vn > 140 && callbacks && callbacks.onBump) {
+        callbacks.onBump(-vn, surface, cx, cy);
+      }
+      b.vx -= vn * nx;
+      b.vy -= vn * ny;
+    }
+
+    if (ny < -0.55) {
+      b.grounded = true;
+      b.groundSurface = surface;
+    }
+
+    return { nx, ny, pen };
+  }
+
+  function resolveCrateVsPlatform(c, plat) {
+    // Simple bounding box extraction for rectangular platforms (works cleanly for crate surfaces)
+    const pts = plat.points;
+    let minX = Infinity,
+      maxX = -Infinity,
+      minY = Infinity,
+      maxY = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      if (pts[i].x < minX) minX = pts[i].x;
+      if (pts[i].x > maxX) maxX = pts[i].x;
+      if (pts[i].y < minY) minY = pts[i].y;
+      if (pts[i].y > maxY) maxY = pts[i].y;
+    }
+    const hit = resolveCrateVsRect(c, minX, minY, maxX - minX, maxY - minY);
+    if (hit && hit.onTop) {
+      c.grounded = true;
+      c.surface = plat.surface;
+    }
+  }
+
+  function resolveCrateVsRect(c, rx, ry, rw, rh) {
+    const cx = c.x;
+    const cy = c.y;
+    const halfW = c.w / 2;
+    const halfH = c.h / 2;
+    const boxCenterX = rx + rw / 2;
+    const boxCenterY = ry + rh / 2;
+    const dx = cx - boxCenterX;
+    const dy = cy - boxCenterY;
+    const overlapX = halfW + rw / 2 - Math.abs(dx);
+    const overlapY = halfH + rh / 2 - Math.abs(dy);
+    if (overlapX <= 0 || overlapY <= 0) return null;
+
+    if (overlapY < overlapX) {
+      if (dy < 0) {
+        c.y -= overlapY;
+        if (c.vy > 0) c.vy = 0;
+        return { onTop: true };
+      } else {
+        c.y += overlapY;
+        if (c.vy < 0) c.vy = 0;
+        return { onTop: false };
+      }
+    } else {
+      if (dx < 0) {
+        c.x -= overlapX;
+        if (c.vx > 0) c.vx = 0;
+      } else {
+        c.x += overlapX;
+        if (c.vx < 0) c.vx = 0;
+      }
+      return { onTop: false };
     }
   }
 
@@ -296,7 +612,6 @@ window.GlacierPhysics = (function () {
       tipY = spike.y - spike.height;
     }
 
-    // Distance to any edge of triangle (generous hitbox shrunk slightly for fairness)
     const edges = [
       [baseAX, baseAY, tipX, tipY],
       [baseBX, baseBY, tipX, tipY],
@@ -323,7 +638,7 @@ window.GlacierPhysics = (function () {
 
       if (usePointer) {
         const dPtr = dist(targetX, targetY, a.x, a.y);
-        if (dPtr <= 68 && dPtr < bestScore) {
+        if (dPtr <= 72 && dPtr < bestScore) {
           bestScore = dPtr;
           bestIdx = i;
         }
@@ -337,9 +652,25 @@ window.GlacierPhysics = (function () {
     return bestIdx;
   }
 
+  function findNearbyLever(state) {
+    const b = state.bobbin;
+    let bestIdx = -1;
+    let bestDist = 56;
+    for (let i = 0; i < state.levers.length; i++) {
+      const lv = state.levers[i];
+      const d = dist(b.x, b.y, lv.x, lv.y - 16);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
   return {
     stepBobbin,
     findBestAnchor,
+    findNearbyLever,
     dist,
     clamp,
     MIN_ROPE_LENGTH,
