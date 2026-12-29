@@ -213,30 +213,37 @@ window.GlacierRenderer = (function () {
     ctx.restore();
   }
 
-  function drawSnowfall(ctx, w, h, time, dt) {
+  function drawSnowfall(ctx, w, h, time, dt, wind) {
+    const windForce = wind ? wind.force : -0.15;
+    const windInt = wind ? wind.intensity : 0.15;
+
     // Soft horizontal wind-blown spindrift streaks
     ctx.save();
     for (let i = 0; i < spindrift.length; i++) {
       const sd = spindrift[i];
-      sd.x -= sd.speed * dt;
+      sd.x += (windForce * 0.22 - sd.speed * 0.5) * dt;
       if (sd.x + sd.w < -0.05) {
         sd.x = 1.05;
         sd.y = 0.35 + Math.random() * 0.58;
+      } else if (sd.x > 1.05) {
+        sd.x = -sd.w - 0.05;
+        sd.y = 0.35 + Math.random() * 0.58;
       }
       const grad = ctx.createLinearGradient(sd.x * w, 0, (sd.x + sd.w) * w, 0);
+      const a = sd.alpha * (0.8 + windInt * 1.4);
       grad.addColorStop(0, "rgba(224, 242, 254, 0)");
-      grad.addColorStop(0.5, `rgba(224, 242, 254, ${sd.alpha})`);
+      grad.addColorStop(0.5, `rgba(224, 242, 254, ${Math.min(0.22, a).toFixed(3)})`);
       grad.addColorStop(1, "rgba(224, 242, 254, 0)");
       ctx.fillStyle = grad;
-      ctx.fillRect(sd.x * w, sd.y * h, sd.w * w, 18);
+      ctx.fillRect(sd.x * w, sd.y * h, sd.w * w, 18 + windInt * 14);
     }
 
-    // Crisp parallax snowflakes
+    // Crisp parallax snowflakes angled dynamically by live alpine wind
     ctx.fillStyle = "#f0f9ff";
     for (let i = 0; i < snowflakes.length; i++) {
       const s = snowflakes[i];
-      s.y += s.speedY * dt;
-      s.x += (s.driftX + Math.sin(time * 0.8 + s.phase) * 0.009) * dt;
+      s.y += s.speedY * (1 + windInt * 0.65) * dt;
+      s.x += (windForce * 0.16 + s.driftX * 0.4 + Math.sin(time * 0.8 + s.phase) * 0.009) * dt;
       if (s.y > 1.03) {
         s.y = -0.02;
         s.x = Math.random();
@@ -244,10 +251,22 @@ window.GlacierRenderer = (function () {
       if (s.x < -0.02) s.x = 1.02;
       if (s.x > 1.02) s.x = -0.02;
 
-      ctx.globalAlpha = s.alpha;
+      ctx.globalAlpha = Math.min(0.95, s.alpha * (0.85 + windInt * 0.5));
       ctx.beginPath();
       ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Moving blizzard squall veil during intense gusts (subtle visibility challenge!)
+    if (windInt > 0.52) {
+      const veilAlpha = Math.min(0.22, (windInt - 0.52) * 0.46);
+      const veil = ctx.createLinearGradient(0, 0, w, h);
+      veil.addColorStop(0, `rgba(224, 242, 254, ${(veilAlpha * 0.7).toFixed(3)})`);
+      veil.addColorStop(0.5, `rgba(186, 230, 253, ${veilAlpha.toFixed(3)})`);
+      veil.addColorStop(1, `rgba(224, 242, 254, ${(veilAlpha * 0.6).toFixed(3)})`);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = veil;
+      ctx.fillRect(0, 0, w, h);
     }
     ctx.restore();
   }
@@ -1234,7 +1253,7 @@ window.GlacierRenderer = (function () {
     ctx.clearRect(0, 0, width, height);
 
     drawBackground(ctx, width, height, view.camX, time);
-    drawSnowfall(ctx, width, height, time, dt);
+    drawSnowfall(ctx, width, height, time, dt, state.wind);
     if (state.wind && window.GlacierWind) {
       window.GlacierWind.drawWindStreaks(ctx, width, height, state.wind, time, dt);
     }
