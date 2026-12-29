@@ -14,10 +14,68 @@ function rectPlat(x, y, w, h, surface, opts) {
   );
 }
 
-// Phase 1, 2 & 3 stages: Snowy mountain environment + Explorer character + Interactive objects
+// Phase 1-13 stages: Tutorial + Snowy mountain environment + Explorer + Bobbin Puzzles
 window.GlacierLevels = [
   {
     id: 1,
+    isTutorial: true,
+    title: "Bobbin Basics (Tutorial)",
+    subtitle: "Learn to align polarity blocks, connect a bridge, and tune a bobbin thread.",
+    hint: "1) Click + block & press [ or ] to aim right  2) Click + then − to build bridge  3) Weave pegs & tune with W/S",
+    world: { width: 1240, height: 740 },
+    maxCordLength: 460,
+    spoolBudget: 950,
+    wind: { baseDir: -1, maxForce: 0.14, gustPeriod: 12 },
+    spawn: { x: 150, y: 454 },
+    goal: { x: 1100, y: 442, radius: 34 },
+    platforms: [
+      rectPlat(60, 480, 360, 340, "snow"),
+      rectPlat(760, 480, 420, 340, "snow"),
+    ],
+    crevasses: [
+      { x: 420, w: 340, topY: 495, bottomY: 880 },
+    ],
+    waterfalls: [
+      { x: 115, y: 520, w: 22, h: 280 },
+      { x: 1120, y: 515, w: 22, h: 280 },
+    ],
+    props: [
+      { type: "pine", x: 105, y: 480, scale: 0.95 },
+      { type: "sign", x: 350, y: 480, dir: 1 },
+      { type: "cairn", x: 810, y: 480, scale: 0.9 },
+      { type: "pine", x: 1145, y: 480, scale: 1.0 },
+    ],
+    crates: [],
+    plates: [],
+    levers: [],
+    gates: [
+      { id: "g0", x: 1020, y: 376, w: 20, h: 104 },
+    ],
+    bridgeBlocks: [
+      { x: 400, y: 472, polarity: "+", angle: Math.PI },
+      { x: 780, y: 472, polarity: "-", angle: Math.PI },
+    ],
+    pattern: {
+      name: "Tutorial Thread",
+      gateId: "g0",
+      nodes: [
+        { x: 855, y: 370 },
+        { x: 965, y: 370 },
+      ],
+      edges: [
+        [0, 1],
+      ],
+    },
+    anchors: [],
+    crystals: [
+      { x: 520, y: 445 },
+      { x: 590, y: 445 },
+      { x: 660, y: 445 },
+    ],
+    spikes: [],
+  },
+  {
+    id: 2,
     title: "First Tether",
     subtitle: "Push the ice crate onto the plate to unseal the beacon, then swing across.",
     hint: "A/D move • Space jump • Push crate onto plate • E or Click piton to latch bobbin",
@@ -87,7 +145,7 @@ window.GlacierLevels = [
     spikes: [],
   },
   {
-    id: 2,
+    id: 3,
     title: "The Winch Drop",
     subtitle: "Slide the crate onto the floor plate, unwind beneath the arch, and climb.",
     hint: "Push crate onto plate (or flip lever with E) • W/S wind bobbin cord under the arch",
@@ -167,7 +225,7 @@ window.GlacierLevels = [
     ],
   },
   {
-    id: 3,
+    id: 4,
     title: "Twin Pitons",
     subtitle: "Chain two overhead swings, then flip the brass lever to unseal the beacon.",
     hint: "Press E near piton to swing • Space to jump/release • Press E at the summit lever",
@@ -240,7 +298,7 @@ window.GlacierLevels = [
     ],
   },
   {
-    id: 4,
+    id: 5,
     title: "Alpine Pendulum",
     subtitle: "Slide the glacier chute, whip past the sentinel pillar, and unseal the summit.",
     hint: "Glide down the ice ramp • E/Click pitons to swing • Push crate onto plate or pull lever",

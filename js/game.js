@@ -19,6 +19,11 @@
   const hudWind = document.getElementById("hud-wind");
   const hintBar = document.getElementById("hint-bar");
   const hintText = document.getElementById("hint-text");
+  const tutorialCard = document.getElementById("tutorial-card");
+  const tutStep1 = document.getElementById("tut-step-1");
+  const tutStep2 = document.getElementById("tut-step-2");
+  const tutStep3 = document.getElementById("tut-step-3");
+  const tutStep4 = document.getElementById("tut-step-4");
 
   const overlayTitle = document.getElementById("overlay-title");
   const overlayLevels = document.getElementById("overlay-levels");
@@ -278,6 +283,10 @@
     overlayAllComplete.classList.toggle("hidden", mode !== "all_complete");
     hud.classList.toggle("hidden", mode !== "playing");
     hintBar.classList.toggle("hidden", mode !== "playing");
+    if (tutorialCard) {
+      const showTut = mode === "playing" && state && state.level && state.level.isTutorial;
+      tutorialCard.classList.toggle("hidden", !showTut);
+    }
   }
 
   function updateHud() {
@@ -349,6 +358,19 @@
     }
     if (hudStatus) hudStatus.textContent = statusLabel;
     if (hudStatusDot) hudStatusDot.className = `status-dot ${statusClass}`;
+
+    // Live tutorial step completion checkmarks
+    if (state.level.isTutorial && tutorialCard) {
+      const b0 = state.bridges && state.bridges.blocks[0];
+      const step1Done = !!(b0 && Math.cos(b0.angle || 0) > 0.5);
+      const step2Done = brStatus.bridged >= 1;
+      const step3Done = patStatus.complete;
+      const step4Done = mode === "complete";
+      if (tutStep1) tutStep1.classList.toggle("done", step1Done);
+      if (tutStep2) tutStep2.classList.toggle("done", step2Done);
+      if (tutStep3) tutStep3.classList.toggle("done", step3Done);
+      if (tutStep4) tutStep4.classList.toggle("done", step4Done);
+    }
 
     // Refresh active selection object metadata for HUD & canvas reticle
     const objs = physics.getSelectableObjects(state);
