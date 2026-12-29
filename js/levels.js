@@ -458,4 +458,96 @@ window.GlacierLevels = [
       { x: 745, y: 480, width: 28, height: 34, dir: "up" },
     ],
   },
+  {
+    id: 7,
+    title: "Twin-Lane Summit",
+    subtitle: "Master split alpine lanes, 6 polarity blocks, and dual ice gates under fierce summit gusts.",
+    hint: "Upper lane: weave Crown Seam (unseals Gate 1) • Lower lane: flip Lever (unseals Gate 2) • Pair + with −!",
+    world: { width: 1720, height: 900 },
+    maxCordLength: 480,
+    spoolBudget: 1880,
+    wind: { baseDir: 0, maxForce: 0.85, gustPeriod: 6.4 },
+    spawn: { x: 110, y: 454 },
+    goal: { x: 1610, y: 442, radius: 34 },
+    platforms: [
+      // Left launch cliff
+      rectPlat(30, 480, 250, 420, "snow"),
+      // Upper lane ice shelf
+      rectPlat(560, 270, 320, 48, "ice", { overhangIcicles: true }),
+      // Lower lane snow cavern shelf
+      rectPlat(560, 620, 320, 280, "snow"),
+      // Right summit cliff (holds dual gates & beacon)
+      rectPlat(1200, 480, 490, 420, "snow"),
+    ],
+    crevasses: [
+      { x: 280, w: 280, topY: 500, bottomY: 980 },
+      { x: 880, w: 320, topY: 500, bottomY: 980 },
+    ],
+    waterfalls: [
+      { x: 82, y: 520, w: 24, h: 360 },
+      { x: 1270, y: 520, w: 28, h: 360 },
+    ],
+    props: [
+      { type: "pine", x: 74, y: 480, scale: 1.0 },
+      { type: "sign", x: 235, y: 480, dir: 1 },
+      { type: "flag", x: 605, y: 270 },
+      { type: "cairn", x: 615, y: 620, scale: 0.95 },
+      { type: "pine", x: 1645, y: 480, scale: 1.15 },
+    ],
+    crates: [
+      { x: 675, y: 602, w: 36, h: 36 },
+    ],
+    plates: [
+      { x: 775, y: 620, w: 48, gateId: "g6b" },
+    ],
+    levers: [
+      { x: 830, y: 620, gateId: "g6b", on: false },
+    ],
+    gates: [
+      { id: "g6a", x: 1470, y: 376, w: 20, h: 104 },
+      { id: "g6b", x: 1525, y: 376, w: 20, h: 104 },
+    ],
+    bridgeBlocks: [
+      // Left cliff (+) -> can bridge to Upper (−) or Lower (−)
+      { x: 262, y: 472, polarity: "+", angle: Math.PI },
+      // Upper lane (− on left, + on right)
+      { x: 578, y: 262, polarity: "-", angle: Math.PI },
+      { x: 862, y: 262, polarity: "+", angle: Math.PI },
+      // Lower lane (− on left, + on right)
+      { x: 578, y: 612, polarity: "-", angle: Math.PI },
+      { x: 862, y: 612, polarity: "+", angle: Math.PI },
+      // Right summit cliff (−)
+      { x: 1218, y: 472, polarity: "-", angle: Math.PI },
+    ],
+    pattern: {
+      name: "Crown Seam",
+      gateId: "g6a",
+      nodes: [
+        { x: 660, y: 185 },
+        { x: 720, y: 115 },
+        { x: 780, y: 185 },
+      ],
+      edges: [
+        [0, 1],
+        [1, 2],
+        [2, 0],
+      ],
+    },
+    anchors: [
+      { x: 420, y: 165, range: 430 },
+      { x: 1040, y: 185, range: 440 },
+    ],
+    obstacles: [
+      { ax: 420, ay: 310, bx: 420, by: 465, radius: 19, speed: 1.9, phase: 0 },
+      { ax: 1040, ay: 465, bx: 1040, by: 310, radius: 19, speed: 2.1, phase: 1.4 },
+    ],
+    crystals: [
+      { x: 720, y: 230 },
+      { x: 720, y: 575 },
+      { x: 1040, y: 390 },
+    ],
+    spikes: [
+      { x: 720, y: 620, width: 28, height: 32, dir: "up" },
+    ],
+  },
 ];
