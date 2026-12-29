@@ -405,7 +405,13 @@ window.GlacierPhysics = (function () {
       for (let j = 0; j < state.levers.length; j++) {
         if (state.levers[j].gateId === g.id && state.levers[j].on) shouldOpen = true;
       }
-      if (state.pattern && state.pattern.complete && state.pattern.gateId === g.id) {
+      if (state.patterns) {
+        for (let j = 0; j < state.patterns.length; j++) {
+          if (state.patterns[j].complete && state.patterns[j].gateId === g.id) {
+            shouldOpen = true;
+          }
+        }
+      } else if (state.pattern && state.pattern.complete && state.pattern.gateId === g.id) {
         shouldOpen = true;
       }
       const target = shouldOpen ? 1 : 0;

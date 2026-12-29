@@ -1258,8 +1258,12 @@ window.GlacierRenderer = (function () {
       }
     }
 
-    // Phase 5: Main Glacier Bobbin tensioned thread puzzle pattern
-    if (state.pattern && window.GlacierBobbinSystem) {
+    // Phase 5 & 18: Main Glacier Bobbin tensioned thread puzzle assemblies
+    if (state.patterns && window.GlacierBobbinSystem) {
+      for (let i = 0; i < state.patterns.length; i++) {
+        window.GlacierBobbinSystem.drawPattern(ctx, state.patterns[i], view.pointerWorld, time);
+      }
+    } else if (state.pattern && window.GlacierBobbinSystem) {
       window.GlacierBobbinSystem.drawPattern(ctx, state.pattern, view.pointerWorld, time);
     }
 

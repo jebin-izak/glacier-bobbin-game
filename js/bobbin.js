@@ -5,16 +5,48 @@ window.GlacierBobbinSystem = (function () {
 
   function initPatternState(level) {
     if (!level.pattern) return null;
+    return createSinglePattern(level.pattern);
+  }
+
+  function createSinglePattern(p) {
     return {
-      name: level.pattern.name,
-      gateId: level.pattern.gateId,
-      nodes: level.pattern.nodes.map((n) => ({ x: n.x, y: n.y })),
-      targetEdges: level.pattern.edges.map((e) => [e[0], e[1]]),
-      threads: [], // { a, b, tension (0..1), vibrate }
-      activePeg: -1, // peg currently holding the live spool end
-      selectedThread: -1, // thread currently being tuned with W/S or Wheel
+      name: p.name,
+      gateId: p.gateId,
+      nodes: p.nodes.map((n) => ({ x: n.x, y: n.y })),
+      targetEdges: p.edges.map((e) => [e[0], e[1]]),
+      threads: [], // { a, b, tension (0..1), vibrate, length }
+      activePeg: -1,
+      selectedThread: -1,
       complete: false,
     };
+  }
+
+  function initPatternsState(level) {
+    if (Array.isArray(level.patterns) && level.patterns.length > 0) {
+      return level.patterns.map(createSinglePattern);
+    }
+    if (level.pattern) {
+      return [createSinglePattern(level.pattern)];
+    }
+    return [];
+  }
+
+  function findPegAcrossPatterns(patterns, wx, wy, radius) {
+    if (!patterns) return { patIdx: -1, pegIdx: -1 };
+    for (let i = 0; i < patterns.length; i++) {
+      const pegIdx = findPegAtPoint(patterns[i], wx, wy, radius);
+      if (pegIdx !== -1) return { patIdx: i, pegIdx };
+    }
+    return { patIdx: -1, pegIdx: -1 };
+  }
+
+  function findThreadAcrossPatterns(patterns, wx, wy, threshold) {
+    if (!patterns) return { patIdx: -1, threadIdx: -1 };
+    for (let i = 0; i < patterns.length; i++) {
+      const threadIdx = findThreadAtPoint(patterns[i], wx, wy, threshold);
+      if (threadIdx !== -1) return { patIdx: i, threadIdx };
+    }
+    return { patIdx: -1, threadIdx: -1 };
   }
 
   function sameEdge(a1, b1, a2, b2) {
@@ -350,8 +382,11 @@ window.GlacierBobbinSystem = (function () {
 
   return {
     initPatternState,
+    initPatternsState,
     findPegAtPoint,
     findThreadAtPoint,
+    findPegAcrossPatterns,
+    findThreadAcrossPatterns,
     clickPeg,
     adjustTension,
     undoLastThread,

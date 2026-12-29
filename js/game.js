@@ -130,7 +130,8 @@
       },
       spoolWarningTimer: 0,
       successBannerTimer: 0,
-      pattern: bobbinSys.initPatternState(level),
+      patterns: bobbinSys.initPatternsState(level),
+      activePatternIdx: 0,
       bridges: bridgeSys.initBridgeState(level),
       wind: windSys.initWindState(level),
       obstacles: (level.obstacles || []).map((ob) => ({
@@ -339,15 +340,23 @@
       hintText.textContent = "⚠ Out of thread! Press Z (undo pattern) or X (remove bridge) to reclaim spool.";
     }
 
-    // Unified Puzzle Progress (pattern edges tensioned + locked crevasse bridges)
-    const patStatus = state.pattern
-      ? bobbinSys.evaluatePattern(state.pattern)
-      : { tensioned: 0, total: 0, complete: false };
+    // Unified Puzzle Progress (all bobbin assemblies + locked crevasse bridges)
+    let patTensioned = 0;
+    let patTotal = 0;
+    let anyActivePeg = false;
+    if (state.patterns) {
+      for (let i = 0; i < state.patterns.length; i++) {
+        const st = bobbinSys.evaluatePattern(state.patterns[i]);
+        patTensioned += st.tensioned;
+        patTotal += st.total;
+        if (state.patterns[i].activePeg !== -1) anyActivePeg = true;
+      }
+    }
     const brStatus = state.bridges
       ? bridgeSys.getCrevasseBridgeStatus(state.bridges, state.level.crevasses)
       : { bridged: 0, total: 0 };
-    const progDone = patStatus.tensioned + brStatus.bridged;
-    const progTotal = patStatus.total + brStatus.total;
+    const progDone = patTensioned + brStatus.bridged;
+    const progTotal = patTotal + brStatus.total;
     const progPct = progTotal > 0 ? Math.min(100, Math.round((progDone / progTotal) * 100)) : 0;
     if (hudProgressFill) hudProgressFill.style.width = `${progPct}%`;
     if (hudProgressText) hudProgressText.textContent = `${progPct}%`;
@@ -368,7 +377,7 @@
       statusLabel = "LOW THREAD";
       statusClass = "status-warn";
     } else if (
-      (state.pattern && state.pattern.activePeg !== -1) ||
+      anyActivePeg ||
       (state.bridges && state.bridges.activeBlock !== -1) ||
       state.bobbin.tether ||
       state.bobbin.crateTether
@@ -387,7 +396,7 @@
       const b0 = state.bridges && state.bridges.blocks[0];
       const step1Done = !!(b0 && Math.cos(b0.angle || 0) > 0.5);
       const step2Done = brStatus.bridged >= 1;
-      const step3Done = patStatus.complete;
+      const step3Done = !!(state.patterns && state.patterns[0] && state.patterns[0].complete);
       const step4Done = mode === "complete";
       if (tutStep1) tutStep1.classList.toggle("done", step1Done);
       if (tutStep2) tutStep2.classList.toggle("done", step2Done);
@@ -609,7 +618,10 @@
 
   function checkCombinedSuccess(kind) {
     if (!state) return;
-    const patDone = !state.pattern || bobbinSys.evaluatePattern(state.pattern).complete;
+    const patDone =
+      !state.patterns ||
+      state.patterns.length === 0 ||
+      state.patterns.every((p) => bobbinSys.evaluatePattern(p).complete);
     const brStatus = state.bridges
       ? bridgeSys.getCrevasseBridgeStatus(state.bridges, state.level.crevasses)
       : { bridged: 0, total: 0 };
@@ -718,20 +730,33 @@
         }
       }
 
-      // Phase 5: Clicking a brass spool peg weaves/chains tensioned threads!
-      if (state.pattern) {
-        const pegIdx = bobbinSys.findPegAtPoint(state.pattern, input.pointerWorldX, input.pointerWorldY, 28);
-        if (pegIdx !== -1) {
-          bobbinSys.clickPeg(state.pattern, pegIdx, patternCallbacks);
+      // Phase 5 & 18: Clicking any brass spool peg across assemblies weaves tensioned threads!
+      if (state.patterns && state.patterns.length > 0) {
+        const hitPeg = bobbinSys.findPegAcrossPatterns(
+          state.patterns,
+          input.pointerWorldX,
+          input.pointerWorldY,
+          28
+        );
+        if (hitPeg.patIdx !== -1) {
+          state.activePatternIdx = hitPeg.patIdx;
+          bobbinSys.clickPeg(state.patterns[hitPeg.patIdx], hitPeg.pegIdx, patternCallbacks);
           updateHud();
           return;
         }
         // Clicking an existing woven thread selects it for tension tuning
-        const thIdx = bobbinSys.findThreadAtPoint(state.pattern, input.pointerWorldX, input.pointerWorldY, 18);
-        if (thIdx !== -1) {
-          state.pattern.selectedThread = thIdx;
-          state.pattern.activePeg = -1;
-          audio.playThreadPluck(state.pattern.threads[thIdx].tension);
+        const hitTh = bobbinSys.findThreadAcrossPatterns(
+          state.patterns,
+          input.pointerWorldX,
+          input.pointerWorldY,
+          18
+        );
+        if (hitTh.patIdx !== -1) {
+          state.activePatternIdx = hitTh.patIdx;
+          const pat = state.patterns[hitTh.patIdx];
+          pat.selectedThread = hitTh.threadIdx;
+          pat.activePeg = -1;
+          audio.playThreadPluck(pat.threads[hitTh.threadIdx].tension);
           return;
         }
       }
@@ -945,8 +970,9 @@
       }
     }
     if (code === "KeyZ" || code === "Backspace") {
-      if (state && state.pattern && !e.repeat) {
-        bobbinSys.undoLastThread(state.pattern, patternCallbacks);
+      if (state && state.patterns && state.patterns.length > 0 && !e.repeat) {
+        const pat = state.patterns[state.activePatternIdx] || state.patterns[0];
+        bobbinSys.undoLastThread(pat, patternCallbacks);
         return;
       }
     }
@@ -989,8 +1015,8 @@
         ? bridgeSys.findBlockAtPoint(state.bridges, w.x, w.y, 28)
         : -1;
       const pegHover =
-        blkHover === -1 && state.pattern
-          ? bobbinSys.findPegAtPoint(state.pattern, w.x, w.y, 26)
+        blkHover === -1 && state.patterns
+          ? bobbinSys.findPegAcrossPatterns(state.patterns, w.x, w.y, 26).pegIdx
           : -1;
       const hoveredObj =
         blkHover === -1 && pegHover === -1
@@ -1013,14 +1039,18 @@
   canvas.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     if (mode !== "playing" || !state) return;
-    if (state.pattern && state.pattern.activePeg !== -1) {
-      state.pattern.activePeg = -1;
-      return;
+    if (state.patterns) {
+      const activePat = state.patterns.find((p) => p.activePeg !== -1);
+      if (activePat) {
+        activePat.activePeg = -1;
+        return;
+      }
     }
     if (state.bobbin.tether || state.bobbin.crateTether) {
       releaseAllTethers();
-    } else if (state.pattern) {
-      bobbinSys.undoLastThread(state.pattern, patternCallbacks);
+    } else if (state.patterns && state.patterns.length > 0) {
+      const pat = state.patterns[state.activePatternIdx] || state.patterns[0];
+      bobbinSys.undoLastThread(pat, patternCallbacks);
     }
   });
 
@@ -1100,10 +1130,13 @@
         e.preventDefault();
         const delta = e.deltaY > 0 ? -0.06 : 0.06;
         bridgeSys.adjustSpanTension(state.bridges, delta, bridgeCallbacks);
-      } else if (state.pattern && state.pattern.threads.length > 0) {
-        e.preventDefault();
-        const delta = e.deltaY > 0 ? -0.06 : 0.06;
-        bobbinSys.adjustTension(state.pattern, delta, patternCallbacks);
+      } else if (state.patterns && state.patterns.length > 0) {
+        const pat = state.patterns[state.activePatternIdx] || state.patterns[0];
+        if (pat && pat.threads.length > 0) {
+          e.preventDefault();
+          const delta = e.deltaY > 0 ? -0.06 : 0.06;
+          bobbinSys.adjustTension(pat, delta, patternCallbacks);
+        }
       }
     },
     { passive: false }
@@ -1176,15 +1209,22 @@
         if (tDir !== 0) {
           if (state.bridges && state.bridges.selectedSpan >= 0 && state.bridges.spans.length > 0) {
             bridgeSys.adjustSpanTension(state.bridges, tDir * rawDt * 0.75, bridgeCallbacks);
-          } else if (state.pattern && state.pattern.threads.length > 0) {
-            bobbinSys.adjustTension(state.pattern, tDir * rawDt * 0.85, patternCallbacks);
+          } else if (state.patterns && state.patterns.length > 0) {
+            const pat = state.patterns[state.activePatternIdx] || state.patterns[0];
+            if (pat && pat.threads.length > 0) {
+              bobbinSys.adjustTension(pat, tDir * rawDt * 0.85, patternCallbacks);
+            }
           }
         }
       }
       windSys.update(state.wind, rawDt);
-      windSys.applyToPattern(state.wind, state.pattern, rawDt);
+      if (state.patterns) {
+        for (let i = 0; i < state.patterns.length; i++) {
+          windSys.applyToPattern(state.wind, state.patterns[i], rawDt);
+          bobbinSys.update(state.patterns[i], rawDt);
+        }
+      }
       windSys.applyToBridges(state.wind, state.bridges, rawDt);
-      bobbinSys.update(state.pattern, rawDt);
       bridgeSys.update(state.bridges, rawDt, bridgeCallbacks);
       if (state.spoolWarningTimer > 0) {
         state.spoolWarningTimer = Math.max(0, state.spoolWarningTimer - rawDt);

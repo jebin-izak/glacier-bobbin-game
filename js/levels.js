@@ -519,20 +519,36 @@ window.GlacierLevels = [
       // Right summit cliff (−)
       { x: 1218, y: 472, polarity: "-", angle: Math.PI },
     ],
-    pattern: {
-      name: "Crown Seam",
-      gateId: "g6a",
-      nodes: [
-        { x: 660, y: 185 },
-        { x: 720, y: 115 },
-        { x: 780, y: 185 },
-      ],
-      edges: [
-        [0, 1],
-        [1, 2],
-        [2, 0],
-      ],
-    },
+    patterns: [
+      {
+        name: "Crown Seam",
+        gateId: "g6a",
+        nodes: [
+          { x: 660, y: 185 },
+          { x: 720, y: 115 },
+          { x: 780, y: 185 },
+        ],
+        edges: [
+          [0, 1],
+          [1, 2],
+          [2, 0],
+        ],
+      },
+      {
+        name: "Cavern Cross",
+        gateId: "g6b",
+        nodes: [
+          { x: 675, y: 500 },
+          { x: 765, y: 500 },
+          { x: 720, y: 445 },
+          { x: 720, y: 555 },
+        ],
+        edges: [
+          [0, 1],
+          [2, 3],
+        ],
+      },
+    ],
     anchors: [
       { x: 420, y: 165, range: 430 },
       { x: 1040, y: 185, range: 440 },
